@@ -71,4 +71,10 @@
     <string name="filter_by_size_desc">Filter out small audio and video files</string>
     <string name="filter_by_length_title">By length</string>
     <string name="filter_by_length_desc">Filter out short audio and video files</string>
+    <string name="media_permission_title">Access your local media</string>
+    <string name="media_permission_desc">FluxTV needs permission to scan and play offline audio and video files stored on your phone.</string>
+    <string name="media_permission_grant">Grant Media Access</string>
+    <string name="media_permission_open_settings">Open App Settings</string>
+    <string name="media_empty_device">No audio or video files found on this device.</string>
+    <string name="media_rescan">Rescan</string>
 </resources>

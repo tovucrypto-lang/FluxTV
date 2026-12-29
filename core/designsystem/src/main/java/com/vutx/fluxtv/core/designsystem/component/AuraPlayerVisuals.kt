@@ -1,6 +1,7 @@
 package com.vutx.fluxtv.core.designsystem.component
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,11 +35,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +68,7 @@ fun SpinningCdWithVisualizer(
     stageSize: Dp = 256.dp,
     discSize: Dp = 178.dp,
     showVisualizer: Boolean = true,
+    artwork: ImageBitmap? = null,
     amplitudes: FloatArray? = null
 ) {
     val palette = LocalAuraPalette.current
@@ -123,7 +128,7 @@ fun SpinningCdWithVisualizer(
             }
         }
 
-        // Spinning CD Disc
+        // Spinning CD Disc (renders real track/video artwork when available, else default Aura gradient)
         Box(
             modifier = Modifier
                 .size(discSize)
@@ -132,30 +137,42 @@ fun SpinningCdWithVisualizer(
                 .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
+            if (artwork != null) {
+                Image(
+                    bitmap = artwork,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                )
+            }
             Canvas(modifier = Modifier.size(discSize)) {
                 val r = size.minDimension / 2f
                 val center = Offset(r, r)
 
-                // Disc artwork sweep
-                drawCircle(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(
-                            AuraFlowTokens.BrandCobalt,
-                            palette.accent,
-                            AuraFlowTokens.BrandViolet,
-                            palette.clampedAmbient,
-                            AuraFlowTokens.BrandCobalt
+                // Default Aura artwork sweep only when no real track/video thumbnail exists
+                if (artwork == null) {
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                AuraFlowTokens.BrandCobalt,
+                                palette.accent,
+                                AuraFlowTokens.BrandViolet,
+                                palette.clampedAmbient,
+                                AuraFlowTokens.BrandCobalt
+                            ),
+                            center = center
                         ),
-                        center = center
-                    ),
-                    radius = r
-                )
+                        radius = r
+                    )
+                }
 
                 // Concentric micro-grooves
                 var grooveR = r * 0.36f
                 while (grooveR < r * 0.96f) {
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.055f),
+                        color = Color.White.copy(alpha = if (artwork != null) 0.045f else 0.055f),
                         radius = grooveR,
                         center = center,
                         style = Stroke(width = 0.8.dp.toPx())
@@ -167,10 +184,10 @@ fun SpinningCdWithVisualizer(
                 drawCircle(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = if (artwork != null) 0.14f else 0.22f),
                             Color.Transparent,
                             Color.Transparent,
-                            Color.White.copy(alpha = 0.14f)
+                            Color.White.copy(alpha = if (artwork != null) 0.10f else 0.14f)
                         ),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height)
@@ -269,7 +286,8 @@ fun FloatingAuraMiniPlayer(
     onPlayPauseClick: () -> Unit,
     onNextClick: () -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    artwork: ImageBitmap? = null
 ) {
     val palette = LocalAuraPalette.current
 
@@ -292,7 +310,8 @@ fun FloatingAuraMiniPlayer(
                 isPlaying = isPlaying,
                 stageSize = 40.dp,
                 discSize = 38.dp,
-                showVisualizer = false
+                showVisualizer = false,
+                artwork = artwork
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

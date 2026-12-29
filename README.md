@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.0.0-1FA0EF?style=flat-square" alt="Version 1.0.0" />
+  <img src="https://img.shields.io/badge/Version-1.0.1-1FA0EF?style=flat-square" alt="Version 1.0.1" />
   <img src="https://img.shields.io/badge/Platform-Android%2010%2B%20(API%2029–36)-0863F2?style=flat-square" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Kotlin-2.4%20%C2%B7%20Compose-7D0FF0?style=flat-square" alt="Kotlin & Jetpack Compose" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Offline%20%C2%B7%20Zero%20Network-34D399?style=flat-square" alt="Zero Network" />
@@ -24,7 +24,12 @@
 
 ---
 
-## Highlights in v1.0.0
+## Highlights in v1.0.1
+
+### Real Device Media Scanning & Local Playback (New in v1.0.1)
+- **Scoped Storage `MediaStore` Scanner (`LocalMediaRepository`):** Automatically scans real Audio (`FLAC`, `WAV`, `MP3`, `M4A`, `OPUS`, `OGG`, ...) and Video (`MP4`, `MKV`, `WEBM`, `MOV`, ...) files across Internal Storage & SD Cards on Android 10–16, including Android 14+ partial video access (`READ_MEDIA_VISUAL_USER_SELECTED`).
+- **Real Audio & Video Engine (`FluxMediaPlayerController`):** Direct `content://` playback via `MediaPlayer`, 16:9 hardware video rendering via `TextureView` (with clean Compose rounded clipping & BottomSheet layering), seamless `Audio | Video` surface detachment, live waveform seeking, hardware `Equalizer` & `BassBoost`, and real `Sleep Timer` 15s volume fade-out.
+- **Per-Track Cover Art & Per-Video Thumbnails (`LocalMediaArtworkLoader`):** LRU-cached offline extraction of embedded audio cover art (ID3/FLAC/MP4) and video frame thumbnails displayed directly on the **Spinning CD**, **Mini-Player**, **Library**, **Folders**, **Playlists**, and **Playing Queue**, with dynamic WCAG AA Aura Ambient color extraction and clean fallback to FluxTV's default Aura CD when artwork is absent.
 
 ### Zero-Network Privacy by Architecture
 - **No network or ad permissions:** `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `RECORD_AUDIO`, and `AD_ID` are strictly forbidden.
@@ -88,7 +93,10 @@ FluxTV/
 ├── app/                                       # Android application module & navigation shell
 │   └── src/main/java/com/vutx/fluxtv/
 │       ├── MainActivity.kt                    # Edge-to-edge OLED entry activity
+│       ├── data/LocalMediaRepository.kt       # Scoped Storage MediaStore Audio & Video scanner
+│       ├── data/LocalMediaArtworkLoader.kt    # LRU-cached per-track cover art & video thumbnail loader
 │       ├── data/PlaylistLocalStore.kt         # Offline SharedPreferences JSON persistence
+│       ├── player/FluxMediaPlayerController.kt# Real local Audio/Video MediaPlayer + TextureView + DSP
 │       └── ui/FluxAppShell.kt                 # Library, Folders, Playlists, Player, Settings, Audio Effects
 ├── core/
 │   ├── model/                                 # Pure Kotlin domain models (MediaItem, FolderNode, PlaylistItem, DSP, PlaybackOrderMode)

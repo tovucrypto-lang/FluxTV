@@ -71,4 +71,10 @@
     <string name="filter_by_size_desc">Lọc bỏ các tệp âm thanh và video dung lượng nhỏ</string>
     <string name="filter_by_length_title">Theo thời lượng</string>
     <string name="filter_by_length_desc">Lọc bỏ các tệp âm thanh và video thời lượng ngắn</string>
+    <string name="media_permission_title">Truy cập tệp nhạc &amp; video trên máy</string>
+    <string name="media_permission_desc">FluxTV cần quyền truy cập bộ nhớ để quét và phát các tệp âm thanh, video ngoại tuyến trên điện thoại của bạn.</string>
+    <string name="media_permission_grant">Cấp quyền truy cập</string>
+    <string name="media_permission_open_settings">Mở Cài đặt ứng dụng</string>
+    <string name="media_empty_device">Không tìm thấy tệp âm thanh hoặc video nào trên thiết bị.</string>
+    <string name="media_rescan">Quét lại</string>
 </resources>

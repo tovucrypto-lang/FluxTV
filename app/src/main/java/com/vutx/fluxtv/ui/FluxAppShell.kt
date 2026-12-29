@@ -1,14 +1,18 @@
 package com.vutx.fluxtv.ui
 
+import android.content.Intent
+import android.graphics.SurfaceTexture
+import android.net.Uri
+import android.provider.Settings
+import android.view.Surface
+import android.view.TextureView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +20,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,8 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,31 +46,44 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.vutx.fluxtv.R
+import com.vutx.fluxtv.data.LocalMediaRepository
 import com.vutx.fluxtv.data.PlaylistLocalStore
+import com.vutx.fluxtv.data.rememberMediaArtwork
+import com.vutx.fluxtv.player.FluxMediaPlayerController
 import com.vutx.fluxtv.core.designsystem.component.AudioVideoModeToggle
 import com.vutx.fluxtv.core.designsystem.component.AuraAmbientBackground
 import com.vutx.fluxtv.core.designsystem.component.AuraBadgeTone
@@ -120,135 +134,16 @@ private sealed interface PlaybackQueueSource {
 
 @Composable
 fun FluxAppShell() {
-    val sampleItems = remember {
-        listOf(
-            MediaItem(
-                id = 1L,
-                contentUri = "content://media/external/audio/1",
-                type = MediaType.AUDIO,
-                title = "Velvet Horizon",
-                artist = "Kaelen & Strings",
-                folderPath = "Music/Lossless",
-                formatBadge = "FLAC 24-BIT",
-                durationMs = 278_000L,
-                isFavorite = true,
-                seedColorArgb = 0xFF1FA0EFL,
-                lyrics = listOf(
-                    "Soft blue light along the midnight shore",
-                    "City noise begins to fade away",
-                    "Every quiet note drifts through the dark",
-                    "Holding still the warmth of yesterday",
-                    "Underneath a velvet horizon sky",
-                    "Let the rhythm carry you tonight"
-                )
-            ),
-            MediaItem(
-                id = 2L,
-                contentUri = "content://media/external/video/2",
-                type = MediaType.VIDEO,
-                title = "Tokyo Studio Live Session",
-                artist = "Unplugged Archive",
-                folderPath = "Videos/Live",
-                formatBadge = "MP4 · 1080P",
-                durationMs = 2_205_000L,
-                resumePositionMs = 862_000L,
-                seedColorArgb = 0xFF7D0FF0L
-            ),
-            MediaItem(
-                id = 3L,
-                contentUri = "content://media/external/audio/3",
-                type = MediaType.AUDIO,
-                title = "Autumn Leaves (Vinyl Rip)",
-                artist = "Bill Evans Trio",
-                folderPath = "Music/Lossless",
-                formatBadge = "FLAC",
-                durationMs = 312_000L,
-                seedColorArgb = 0xFFEA580CL,
-                lyrics = listOf(
-                    "The falling leaves drift by the window",
-                    "The autumn leaves of red and gold",
-                    "I see your lips, the summer kisses",
-                    "The sunburned hands I used to hold",
-                    "Since you went away the days grow long",
-                    "And soon I'll hear old winter's song"
-                )
-            ),
-            MediaItem(
-                id = 4L,
-                contentUri = "content://media/external/video/4",
-                type = MediaType.VIDEO,
-                title = "Kotlin Coroutines Deep Dive",
-                artist = "Android Lectures",
-                folderPath = "Lectures/Android",
-                formatBadge = "MKV · 1080P",
-                durationMs = 2_890_000L,
-                resumePositionMs = 1_780_000L,
-                seedColorArgb = 0xFF059669L
-            ),
-            MediaItem(
-                id = 5L,
-                contentUri = "content://media/external/audio/5",
-                type = MediaType.AUDIO,
-                title = "Clair de Lune (Remastered)",
-                artist = "Claude Debussy",
-                folderPath = "Music/Lossless",
-                formatBadge = "FLAC 24-BIT",
-                durationMs = 318_000L,
-                seedColorArgb = 0xFF0863F2L
-            ),
-            MediaItem(
-                id = 6L,
-                contentUri = "content://media/external/video/6",
-                type = MediaType.VIDEO,
-                title = "Kyoto Rain Walk 4K",
-                artist = "Ambient Films",
-                folderPath = "Videos/Live",
-                formatBadge = "MKV · 4K",
-                durationMs = 1_640_000L,
-                seedColorArgb = 0xFF0D9488L
-            ),
-            MediaItem(
-                id = 7L,
-                contentUri = "content://media/external/audio/7",
-                type = MediaType.AUDIO,
-                title = "Media3 AudioProcessor Talk",
-                artist = "Android Dev Podcast",
-                folderPath = "Lectures/Android",
-                formatBadge = "OPUS",
-                durationMs = 1_920_000L,
-                seedColorArgb = 0xFF9333EAL
-            )
-        )
-    }
-
-    val sampleFolders = remember(sampleItems) {
-        listOf(
-            FolderNode(
-                key = "Music/Lossless",
-                displayName = "Lossless",
-                relativePath = "On this device › Music › Lossless",
-                audioCount = sampleItems.count { it.folderPath == "Music/Lossless" && it.type == MediaType.AUDIO },
-                videoCount = sampleItems.count { it.folderPath == "Music/Lossless" && it.type == MediaType.VIDEO }
-            ),
-            FolderNode(
-                key = "Videos/Live",
-                displayName = "Live Sessions",
-                relativePath = "On this device › Videos › Live",
-                audioCount = sampleItems.count { it.folderPath == "Videos/Live" && it.type == MediaType.AUDIO },
-                videoCount = sampleItems.count { it.folderPath == "Videos/Live" && it.type == MediaType.VIDEO }
-            ),
-            FolderNode(
-                key = "Lectures/Android",
-                displayName = "Android Lectures",
-                relativePath = "SD Card › Lectures › Android",
-                audioCount = sampleItems.count { it.folderPath == "Lectures/Android" && it.type == MediaType.AUDIO },
-                videoCount = sampleItems.count { it.folderPath == "Lectures/Android" && it.type == MediaType.VIDEO }
-            )
-        )
-    }
-
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mediaRepository = remember(context) { LocalMediaRepository(context) }
     val playlistStore = remember(context) { PlaylistLocalStore(context) }
+
+    var hasMediaPermission by remember { mutableStateOf(LocalMediaRepository.hasAnyMediaPermission(context)) }
+    var hasRequestedPermission by remember { mutableStateOf(false) }
+    var isScanningMedia by remember { mutableStateOf(false) }
+    var rawDeviceItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+
     var playlists by remember { mutableStateOf(playlistStore.loadPlaylists()) }
     var showCreatePlaylistSheet by remember { mutableStateOf(false) }
     var selectedPlaylistId by remember { mutableStateOf<Long?>(null) }
@@ -257,20 +152,24 @@ fun FluxAppShell() {
 
     var currentTab by remember { mutableStateOf(MainTab.LIBRARY) }
     var filter by remember { mutableStateOf(LibraryFilter.ALL) }
-    var activeIndex by remember { mutableIntStateOf(0) }
-    var isPlaying by remember { mutableStateOf(true) }
-    var progress by remember { mutableFloatStateOf(0.46f) }
+    var activeTrackId by remember { mutableStateOf<Long?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var preparedDurationMs by remember { mutableLongStateOf(0L) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
     var playbackOrderMode by remember { mutableStateOf(PlaybackOrderMode.REPEAT_ALL) }
-    var queueSource by remember { mutableStateOf<PlaybackQueueSource>(PlaybackQueueSource.Folder("Music/Lossless")) }
+    var queueSource by remember { mutableStateOf<PlaybackQueueSource>(PlaybackQueueSource.Library) }
     var videoMode by remember { mutableStateOf(VideoDisplayMode.VIDEO) }
     var showNowPlaying by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showAudioEffects by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
     var auraIntensity by remember { mutableFloatStateOf(0.78f) }
-    var filterBySizeEnabled by remember { mutableStateOf(true) }
+    // Off by default so every audio & video file on the user's phone is visible immediately
+    var filterBySizeEnabled by remember { mutableStateOf(false) }
     var minFileSizeKb by remember { mutableIntStateOf(0) }
-    var filterByLengthEnabled by remember { mutableStateOf(true) }
+    var filterByLengthEnabled by remember { mutableStateOf(false) }
     var minAudioSeconds by remember { mutableIntStateOf(40) }
     var sleepTimerEnabled by remember { mutableStateOf(false) }
     var sleepTimerMinutes by remember { mutableIntStateOf(30) }
@@ -280,123 +179,332 @@ fun FluxAppShell() {
     var customEqBands by remember { mutableStateOf(EqPreset.CUSTOM.bands) }
     var selectedSoundEffect by remember { mutableStateOf(SoundEffectOption.SYSTEM_SPATIAL_AUDIO) }
 
+    fun triggerDeviceScan() {
+        val granted = LocalMediaRepository.hasAnyMediaPermission(context)
+        hasMediaPermission = granted
+        if (!granted) {
+            rawDeviceItems = emptyList()
+            return
+        }
+        scope.launch {
+            isScanningMedia = true
+            val snapshot = mediaRepository.scanDeviceMedia()
+            rawDeviceItems = snapshot.items
+            if (activeTrackId == null && snapshot.items.isNotEmpty()) {
+                activeTrackId = snapshot.items.first().id
+            }
+            isScanningMedia = false
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        hasRequestedPermission = true
+        triggerDeviceScan()
+    }
+
+    // Re-check permissions & refresh local MediaStore whenever app resumes (e.g. after Settings or new files)
+    DisposableEffect(context) {
+        val lifecycleOwner = context as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                triggerDeviceScan()
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycleOwner?.lifecycle?.removeObserver(observer)
+        }
+    }
+
+    // Initial scan if permission already granted, or auto-prompt once right after splash finishes
+    LaunchedEffect(showSplash) {
+        if (LocalMediaRepository.hasAnyMediaPermission(context)) {
+            triggerDeviceScan()
+        } else if (!showSplash && !hasRequestedPermission) {
+            hasRequestedPermission = true
+            permissionLauncher.launch(LocalMediaRepository.requiredPermissions())
+        }
+    }
+
+    // Apply user's Settings filters (By size & By length) to real scanned files
+    val visibleItems = remember(rawDeviceItems, filterBySizeEnabled, minFileSizeKb, filterByLengthEnabled, minAudioSeconds) {
+        rawDeviceItems.filter { item ->
+            val sizeOk = !filterBySizeEnabled || item.sizeBytes >= minFileSizeKb * 1024L
+            val lengthOk = !filterByLengthEnabled || item.durationMs >= minAudioSeconds * 1000L
+            sizeOk && lengthOk
+        }
+    }
+
+    val visibleFolders = remember(visibleItems) {
+        visibleItems
+            .groupBy { it.folderPath }
+            .map { (folderKey, group) ->
+                val displayName = group.firstOrNull()?.folderDisplayName
+                    ?.ifBlank { folderKey.substringAfterLast('/') }
+                    ?: folderKey.substringAfterLast('/')
+                val breadcrumb = "On this device › " + folderKey.split('/').filter { it.isNotBlank() }.joinToString(" › ")
+                FolderNode(
+                    key = folderKey,
+                    displayName = displayName,
+                    relativePath = breadcrumb,
+                    audioCount = group.count { it.type == MediaType.AUDIO },
+                    videoCount = group.count { it.type == MediaType.VIDEO }
+                )
+            }
+            .sortedBy { it.displayName.lowercase() }
+    }
+
     val activeEqBands = if (eqPreset == EqPreset.CUSTOM) customEqBands else eqPreset.bands
     val selectedPlaylist = playlists.firstOrNull { it.id == selectedPlaylistId }
-    val selectedFolder = sampleFolders.firstOrNull { it.key == selectedFolderKey }
-    val currentItem = sampleItems[activeIndex]
+    val selectedFolder = visibleFolders.firstOrNull { it.key == selectedFolderKey }
+    val currentItem = visibleItems.firstOrNull { it.id == activeTrackId }
+        ?: rawDeviceItems.firstOrNull { it.id == activeTrackId }
+        ?: visibleItems.firstOrNull()
     val favoritePlaylist = playlists.firstOrNull {
         it.name.equals(FAVORITE_PLAYLIST_NAME, ignoreCase = true)
     }
-    val isCurrentFavorite = favoritePlaylist?.trackIds?.contains(currentItem.id) == true
+    val isCurrentFavorite = currentItem != null && favoritePlaylist?.trackIds?.contains(currentItem.id) == true
+
     val (activeQueueLabel, activeQueueTracks) = when (val src = queueSource) {
-        PlaybackQueueSource.Library -> "Library" to sampleItems
+        PlaybackQueueSource.Library -> "Library" to visibleItems
         is PlaybackQueueSource.Folder -> {
-            val folder = sampleFolders.firstOrNull { it.key == src.key }
-            val tracks = sampleItems.filter { it.folderPath == src.key }.ifEmpty { sampleItems }
+            val folder = visibleFolders.firstOrNull { it.key == src.key }
+            val tracks = visibleItems.filter { it.folderPath == src.key }.ifEmpty { visibleItems }
             "Folder · ${folder?.displayName ?: src.key}" to tracks
         }
         is PlaybackQueueSource.Playlist -> {
             val pl = playlists.firstOrNull { it.id == src.id }
-            val tracks = pl?.trackIds?.mapNotNull { id -> sampleItems.firstOrNull { it.id == id } }.orEmpty()
+            val tracks = pl?.trackIds?.mapNotNull { id -> rawDeviceItems.firstOrNull { it.id == id } }.orEmpty()
             if (pl != null && tracks.isNotEmpty()) {
                 "Playlist · ${pl.name}" to tracks
             } else {
-                "Library" to sampleItems
+                "Library" to visibleItems
             }
         }
     }
 
-    fun stepQueue(direction: Int) {
+    val onTrackCompleteRef = remember { mutableStateOf<() -> Unit>({}) }
+    val playerController = remember(context) {
+        FluxMediaPlayerController(
+            context = context,
+            onPrepared = { durMs ->
+                preparedDurationMs = durMs
+                playbackError = null
+            },
+            onCompletion = {
+                onTrackCompleteRef.value.invoke()
+            },
+            onError = { errMsg ->
+                playbackError = errMsg
+                isPlaying = false
+            }
+        )
+    }
+
+    DisposableEffect(playerController) {
+        onDispose { playerController.release() }
+    }
+
+    fun startTrack(track: MediaItem, newQueueSource: PlaybackQueueSource? = null, openPlayer: Boolean = false) {
+        if (newQueueSource != null) {
+            queueSource = newQueueSource
+        }
+        activeTrackId = track.id
+        preparedDurationMs = track.durationMs
+        currentPositionMs = 0L
+        progress = 0f
+        playbackError = null
+        videoMode = VideoDisplayMode.VIDEO
+        isPlaying = true
+        playerController.loadAndPlay(track, autoPlay = true)
+        if (openPlayer) {
+            showNowPlaying = true
+        }
+    }
+
+    fun togglePlayPause() {
+        val track = currentItem ?: return
+        if (isPlaying) {
+            playerController.pause()
+            isPlaying = false
+        } else {
+            if (playerController.durationMs() <= 0L) {
+                playerController.loadAndPlay(track, autoPlay = true)
+            } else {
+                playerController.play()
+            }
+            isPlaying = true
+        }
+    }
+
+    fun stepQueue(direction: Int, fromCompletion: Boolean = false) {
+        val track = currentItem ?: return
         if (activeQueueTracks.isEmpty()) return
         if (playbackOrderMode == PlaybackOrderMode.REPEAT_ONE) {
+            playerController.seekTo(0L)
+            currentPositionMs = 0L
             progress = 0f
+            if (fromCompletion || isPlaying) {
+                playerController.play()
+                isPlaying = true
+            }
             return
         }
-        val currentQueuePos = activeQueueTracks.indexOfFirst { it.id == currentItem.id }.coerceAtLeast(0)
+        val currentQueuePos = activeQueueTracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         val nextTrack = if (playbackOrderMode == PlaybackOrderMode.SHUFFLE && activeQueueTracks.size > 1) {
-            activeQueueTracks.filter { it.id != currentItem.id }.random()
+            activeQueueTracks.filter { it.id != track.id }.random()
         } else {
             val nextPos = (currentQueuePos + direction + activeQueueTracks.size) % activeQueueTracks.size
             activeQueueTracks[nextPos]
         }
-        activeIndex = sampleItems.indexOfFirst { it.id == nextTrack.id }.coerceAtLeast(0)
-        videoMode = VideoDisplayMode.VIDEO
+        startTrack(nextTrack, openPlayer = false)
     }
 
+    onTrackCompleteRef.value = { stepQueue(+1, fromCompletion = true) }
+
+    // Real-time progress ticker synced to MediaPlayer position
+    LaunchedEffect(isPlaying, currentItem?.id) {
+        while (isPlaying && currentItem != null) {
+            val dur = playerController.durationMs().takeIf { it > 0L }
+                ?: preparedDurationMs.takeIf { it > 0L }
+                ?: currentItem.durationMs
+            val pos = playerController.currentPositionMs()
+            currentPositionMs = pos
+            if (dur > 0L) {
+                progress = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+            }
+            delay(250L)
+        }
+    }
+
+    // Sync hardware Equalizer & BassBoost effects live
+    LaunchedEffect(activeEqBands) {
+        playerController.updateEqualizerBands(activeEqBands)
+    }
+    LaunchedEffect(bassBoost) {
+        playerController.updateBassBoost(bassBoost)
+    }
+
+    // Real Sleep Timer countdown with gentle 15s volume fade-out
+    LaunchedEffect(sleepTimerEnabled, sleepTimerMinutes) {
+        if (!sleepTimerEnabled) {
+            playerController.setVolume(1f)
+            return@LaunchedEffect
+        }
+        var remainingSec = sleepTimerMinutes * 60
+        while (remainingSec > 0 && sleepTimerEnabled) {
+            if (remainingSec <= 15) {
+                playerController.setVolume(remainingSec / 15f)
+            } else {
+                playerController.setVolume(1f)
+            }
+            delay(1000L)
+            remainingSec -= 1
+        }
+        if (sleepTimerEnabled) {
+            playerController.pause()
+            playerController.setVolume(1f)
+            isPlaying = false
+            sleepTimerEnabled = false
+        }
+    }
+
+    val currentArtwork = rememberMediaArtwork(currentItem, sizePx = 512)
+
     FluxTvTheme(
-        seedColor = Color(currentItem.seedColorArgb),
+        seedColor = Color(currentArtwork?.dominantColorArgb ?: currentItem?.seedColorArgb ?: 0xFF1FA0EFL),
         auraIntensity = auraIntensity
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AuraAmbientBackground {
                 when {
-                    showNowPlaying -> NowPlayingOverlay(
-                        item = currentItem,
-                        isPlaying = isPlaying,
-                        isFavorite = isCurrentFavorite,
-                        orderMode = playbackOrderMode,
-                        queueLabel = activeQueueLabel,
-                        queueTracks = activeQueueTracks,
-                        playlists = playlists,
-                        sleepTimerEnabled = sleepTimerEnabled,
-                        sleepTimerMinutes = sleepTimerMinutes,
-                        progress = progress,
-                        videoMode = videoMode,
-                        onVideoModeChange = { videoMode = it },
-                        onProgressChange = { progress = it },
-                        onPlayPauseToggle = { isPlaying = !isPlaying },
-                        onCycleOrderMode = { playbackOrderMode = playbackOrderMode.next() },
-                        onSelectQueueTrack = { chosen ->
-                            activeIndex = sampleItems.indexOfFirst { it.id == chosen.id }.coerceAtLeast(0)
-                            videoMode = VideoDisplayMode.VIDEO
-                            isPlaying = true
-                            progress = 0f
-                        },
-                        onSleepTimerToggle = { sleepTimerEnabled = it },
-                        onSleepTimerMinutesChange = { sleepTimerMinutes = it.coerceIn(1, 90) },
-                        onToggleFavorite = {
-                            val existingFav = playlists.firstOrNull {
-                                it.name.equals(FAVORITE_PLAYLIST_NAME, ignoreCase = true)
-                            }
-                            val updated = if (existingFav == null) {
-                                val newFav = PlaylistItem(
-                                    id = System.currentTimeMillis(),
-                                    name = FAVORITE_PLAYLIST_NAME,
-                                    trackIds = listOf(currentItem.id)
-                                )
-                                listOf(newFav) + playlists
-                            } else if (currentItem.id in existingFav.trackIds) {
-                                playlists.map { pl ->
-                                    if (pl.id == existingFav.id) {
-                                        pl.copy(trackIds = pl.trackIds.filterNot { id -> id == currentItem.id })
-                                    } else pl
+                    showNowPlaying && currentItem != null -> {
+                        val effectiveDurationMs = preparedDurationMs.takeIf { it > 0L } ?: currentItem.durationMs
+                        NowPlayingOverlay(
+                            item = currentItem.copy(durationMs = effectiveDurationMs),
+                            artwork = currentArtwork?.bitmap,
+                            isPlaying = isPlaying,
+                            isFavorite = isCurrentFavorite,
+                            orderMode = playbackOrderMode,
+                            queueLabel = activeQueueLabel,
+                            queueTracks = activeQueueTracks,
+                            playlists = playlists,
+                            sleepTimerEnabled = sleepTimerEnabled,
+                            sleepTimerMinutes = sleepTimerMinutes,
+                            progress = progress,
+                            playbackError = playbackError,
+                            videoMode = videoMode,
+                            onVideoModeChange = { mode ->
+                                videoMode = mode
+                                if (mode == VideoDisplayMode.AUDIO_ONLY) {
+                                    playerController.attachVideoSurface(null)
                                 }
-                            } else {
-                                playlists.map { pl ->
-                                    if (pl.id == existingFav.id) {
+                            },
+                            onAttachVideoSurface = { holder ->
+                                playerController.attachVideoSurface(holder)
+                            },
+                            onProgressChange = { newProgress ->
+                                progress = newProgress.coerceIn(0f, 1f)
+                                val targetMs = (progress * effectiveDurationMs).toLong()
+                                currentPositionMs = targetMs
+                                playerController.seekTo(targetMs)
+                            },
+                            onPlayPauseToggle = { togglePlayPause() },
+                            onCycleOrderMode = { playbackOrderMode = playbackOrderMode.next() },
+                            onSelectQueueTrack = { chosen ->
+                                startTrack(chosen, openPlayer = false)
+                            },
+                            onSleepTimerToggle = { sleepTimerEnabled = it },
+                            onSleepTimerMinutesChange = { sleepTimerMinutes = it.coerceIn(1, 90) },
+                            onToggleFavorite = {
+                                val existingFav = playlists.firstOrNull {
+                                    it.name.equals(FAVORITE_PLAYLIST_NAME, ignoreCase = true)
+                                }
+                                val updated = if (existingFav == null) {
+                                    val newFav = PlaylistItem(
+                                        id = System.currentTimeMillis(),
+                                        name = FAVORITE_PLAYLIST_NAME,
+                                        trackIds = listOf(currentItem.id)
+                                    )
+                                    listOf(newFav) + playlists
+                                } else if (currentItem.id in existingFav.trackIds) {
+                                    playlists.map { pl ->
+                                        if (pl.id == existingFav.id) {
+                                            pl.copy(trackIds = pl.trackIds.filterNot { id -> id == currentItem.id })
+                                        } else pl
+                                    }
+                                } else {
+                                    playlists.map { pl ->
+                                        if (pl.id == existingFav.id) {
+                                            pl.copy(trackIds = (pl.trackIds + currentItem.id).distinct())
+                                        } else pl
+                                    }
+                                }
+                                playlists = updated
+                                playlistStore.savePlaylists(updated)
+                            },
+                            onAddTrackToPlaylist = { playlistId ->
+                                val updated = playlists.map { pl ->
+                                    if (pl.id == playlistId) {
                                         pl.copy(trackIds = (pl.trackIds + currentItem.id).distinct())
                                     } else pl
                                 }
+                                playlists = updated
+                                playlistStore.savePlaylists(updated)
+                            },
+                            onCreatePlaylistFromPlayer = {
+                                showCreatePlaylistSheet = true
+                            },
+                            onNext = { stepQueue(+1) },
+                            onPrevious = { stepQueue(-1) },
+                            onDismiss = {
+                                playerController.attachVideoSurface(null)
+                                showNowPlaying = false
                             }
-                            playlists = updated
-                            playlistStore.savePlaylists(updated)
-                        },
-                        onAddTrackToPlaylist = { playlistId ->
-                            val updated = playlists.map { pl ->
-                                if (pl.id == playlistId) {
-                                    pl.copy(trackIds = (pl.trackIds + currentItem.id).distinct())
-                                } else pl
-                            }
-                            playlists = updated
-                            playlistStore.savePlaylists(updated)
-                        },
-                        onCreatePlaylistFromPlayer = {
-                            showCreatePlaylistSheet = true
-                        },
-                        onNext = { stepQueue(+1) },
-                        onPrevious = { stepQueue(-1) },
-                        onDismiss = { showNowPlaying = false }
-                    )
+                        )
+                    }
 
                     showAudioEffects -> AudioEffectsOverlay(
                         selectedSoundEffect = selectedSoundEffect,
@@ -442,20 +550,16 @@ fun FluxAppShell() {
 
                     selectedFolder != null -> FolderDetailOverlay(
                         folder = selectedFolder,
-                        allTracks = sampleItems,
+                        allTracks = visibleItems,
                         onPlayTrack = { track ->
-                            queueSource = PlaybackQueueSource.Folder(selectedFolder.key)
-                            activeIndex = sampleItems.indexOf(track).coerceAtLeast(0)
-                            videoMode = VideoDisplayMode.VIDEO
-                            isPlaying = true
-                            showNowPlaying = true
+                            startTrack(track, newQueueSource = PlaybackQueueSource.Folder(selectedFolder.key), openPlayer = true)
                         },
                         onBack = { selectedFolderKey = null }
                     )
 
                     selectedPlaylist != null && showAddTracksFromFolder -> AddTracksOverlay(
                         playlist = selectedPlaylist,
-                        allTracks = sampleItems,
+                        allTracks = visibleItems,
                         onAddTracks = { newIds ->
                             val mergedIds = (selectedPlaylist.trackIds + newIds).distinct()
                             val updated = playlists.map {
@@ -470,13 +574,9 @@ fun FluxAppShell() {
 
                     selectedPlaylist != null -> PlaylistDetailOverlay(
                         playlist = selectedPlaylist,
-                        allTracks = sampleItems,
+                        allTracks = rawDeviceItems,
                         onPlayTrack = { track ->
-                            queueSource = PlaybackQueueSource.Playlist(selectedPlaylist.id)
-                            activeIndex = sampleItems.indexOf(track).coerceAtLeast(0)
-                            videoMode = VideoDisplayMode.VIDEO
-                            isPlaying = true
-                            showNowPlaying = true
+                            startTrack(track, newQueueSource = PlaybackQueueSource.Playlist(selectedPlaylist.id), openPlayer = true)
                         },
                         onAddNewClick = { showAddTracksFromFolder = true },
                         onRemoveTrack = { trackId ->
@@ -506,20 +606,40 @@ fun FluxAppShell() {
                         Box(modifier = Modifier.weight(1f)) {
                             when (currentTab) {
                                 MainTab.LIBRARY -> LibraryTabContent(
-                                    items = sampleItems,
+                                    items = visibleItems,
                                     filter = filter,
+                                    hasPermission = hasMediaPermission,
+                                    hasRequestedPermission = hasRequestedPermission,
+                                    isScanning = isScanningMedia,
                                     onFilterChange = { filter = it },
                                     onSettingsClick = { showSettings = true },
+                                    onGrantPermissionClick = {
+                                        hasRequestedPermission = true
+                                        permissionLauncher.launch(LocalMediaRepository.requiredPermissions())
+                                    },
+                                    onOpenAppSettingsClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.fromParts("package", context.packageName, null)
+                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    },
+                                    onRescanClick = { triggerDeviceScan() },
                                     onItemClick = { clicked ->
-                                        queueSource = PlaybackQueueSource.Library
-                                        activeIndex = sampleItems.indexOf(clicked).coerceAtLeast(0)
-                                        videoMode = VideoDisplayMode.VIDEO
-                                        isPlaying = true
-                                        showNowPlaying = true
+                                        startTrack(clicked, newQueueSource = PlaybackQueueSource.Library, openPlayer = true)
                                     }
                                 )
                                 MainTab.FOLDERS -> FoldersTabContent(
-                                    folders = sampleFolders,
+                                    folders = visibleFolders,
+                                    hasPermission = hasMediaPermission,
+                                    onGrantPermissionClick = {
+                                        hasRequestedPermission = true
+                                        permissionLauncher.launch(LocalMediaRepository.requiredPermissions())
+                                    },
+                                    onRescanClick = { triggerDeviceScan() },
                                     onOpenFolder = { folder -> selectedFolderKey = folder.key }
                                 )
                                 MainTab.PLAYLISTS -> PlaylistsTabContent(
@@ -530,17 +650,20 @@ fun FluxAppShell() {
                             }
                         }
 
-                        // Floating Aura Mini-Player
-                        FloatingAuraMiniPlayer(
-                            title = currentItem.title,
-                            subtitle = "${currentItem.artist} · ${currentItem.formatBadge}",
-                            isPlaying = isPlaying,
-                            progress = progress,
-                            onPlayPauseClick = { isPlaying = !isPlaying },
-                            onNextClick = { activeIndex = (activeIndex + 1) % sampleItems.size },
-                            onClick = { showNowPlaying = true },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
+                        // Floating Aura Mini-Player (only shown when device has at least one playable item)
+                        if (currentItem != null) {
+                            FloatingAuraMiniPlayer(
+                                title = currentItem.title,
+                                subtitle = "${currentItem.artist} · ${currentItem.formatBadge}",
+                                isPlaying = isPlaying,
+                                progress = progress,
+                                artwork = currentArtwork?.bitmap,
+                                onPlayPauseClick = { togglePlayPause() },
+                                onNextClick = { stepQueue(+1) },
+                                onClick = { showNowPlaying = true },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
 
                         // 3-Tab Bottom Navigation Bar
                         FluxBottomBar(
@@ -554,7 +677,7 @@ fun FluxAppShell() {
             // Create Playlist Modal Bottom Sheet
             if (showCreatePlaylistSheet) {
                 CreatePlaylistBottomSheet(
-                    availableTracks = sampleItems,
+                    availableTracks = visibleItems,
                     onDismiss = { showCreatePlaylistSheet = false },
                     onCreate = { name, trackIds ->
                         val newItem = PlaylistItem(
@@ -593,8 +716,14 @@ fun FluxAppShell() {
 private fun LibraryTabContent(
     items: List<MediaItem>,
     filter: LibraryFilter,
+    hasPermission: Boolean,
+    hasRequestedPermission: Boolean,
+    isScanning: Boolean,
     onFilterChange: (LibraryFilter) -> Unit,
     onSettingsClick: () -> Unit,
+    onGrantPermissionClick: () -> Unit,
+    onOpenAppSettingsClick: () -> Unit,
+    onRescanClick: () -> Unit,
     onItemClick: (MediaItem) -> Unit
 ) {
     val filtered = remember(items, filter) {
@@ -667,8 +796,115 @@ private fun LibraryTabContent(
                 }
             }
 
-            items(filtered, key = { it.id }) { item ->
-                MediaCollectionRow(item = item, onClick = { onItemClick(item) })
+            if (!hasPermission) {
+                item {
+                    AuraGlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            AuraIllustration(
+                                type = AuraIllustrationType.FOLDER_EMPTY,
+                                modifier = Modifier.size(width = 168.dp, height = 120.dp)
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = stringResource(R.string.media_permission_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = AuraFlowTokens.TextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.media_permission_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AuraFlowTokens.TextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(AuraFlowTokens.BrandGradientBrush)
+                                        .clickable(onClick = onGrantPermissionClick)
+                                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.media_permission_grant),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                }
+                                if (hasRequestedPermission) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(AuraFlowTokens.GlassSurface)
+                                            .border(1.dp, AuraFlowTokens.GlassBorder, CircleShape)
+                                            .clickable(onClick = onOpenAppSettingsClick)
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.media_permission_open_settings),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = AuraFlowTokens.TextPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (filtered.isEmpty() && !isScanning) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AuraIllustration(
+                            type = AuraIllustrationType.FOLDER_EMPTY,
+                            modifier = Modifier.size(width = 168.dp, height = 120.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.media_empty_device),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AuraFlowTokens.TextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(AuraFlowTokens.GlassSurface)
+                                .border(1.dp, AuraFlowTokens.GlassBorder, CircleShape)
+                                .clickable(onClick = onRescanClick)
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.media_rescan),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AuraFlowTokens.TextPrimary
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(filtered, key = { it.id }) { item ->
+                    MediaCollectionRow(item = item, onClick = { onItemClick(item) })
+                }
             }
         }
 
@@ -1358,6 +1594,8 @@ private fun MediaCollectionRow(
     item: MediaItem,
     onClick: () -> Unit
 ) {
+    val thumb = rememberMediaArtwork(item, sizePx = 192)?.bitmap
+
     AuraGlassCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1388,11 +1626,22 @@ private fun MediaCollectionRow(
                         .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .size(11.dp)
                             .clip(CircleShape)
                             .background(AuraFlowTokens.BackgroundOled)
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                     )
                 }
             } else {
@@ -1408,6 +1657,19 @@ private fun MediaCollectionRow(
                         .border(1.dp, AuraFlowTokens.GlassBorder, RoundedCornerShape(AuraFlowTokens.RadiusVideoThumb)),
                     contentAlignment = Alignment.Center
                 ) {
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.24f))
+                        )
+                    }
                     Icon(
                         imageVector = FluxIcons.play(FluxIconStyle.SOLID),
                         contentDescription = null,
@@ -1446,6 +1708,9 @@ private fun MediaCollectionRow(
 @Composable
 private fun FoldersTabContent(
     folders: List<FolderNode>,
+    hasPermission: Boolean,
+    onGrantPermissionClick: () -> Unit,
+    onRescanClick: () -> Unit,
     onOpenFolder: (FolderNode) -> Unit
 ) {
     LazyColumn(
@@ -1467,42 +1732,120 @@ private fun FoldersTabContent(
                     .padding(top = 12.dp, bottom = 28.dp)
             )
         }
-        items(folders, key = { it.key }) { folder ->
-            AuraGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenFolder(folder) }
-            ) {
-                Row(
+        if (!hasPermission) {
+            item {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        imageVector = FluxIcons.folder(FluxIconStyle.SOLID),
-                        contentDescription = null,
-                        tint = LocalAuraPalette.current.accent
+                    AuraIllustration(
+                        type = AuraIllustrationType.FOLDER_EMPTY,
+                        modifier = Modifier.size(width = 180.dp, height = 128.dp)
                     )
-                    Column(modifier = Modifier.weight(1f)) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = stringResource(R.string.media_permission_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AuraFlowTokens.TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(AuraFlowTokens.BrandGradientBrush)
+                            .clickable(onClick = onGrantPermissionClick)
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            text = folder.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = AuraFlowTokens.TextPrimary
-                        )
-                        Text(
-                            text = "${folder.relativePath} · ${folder.totalCount} files",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AuraFlowTokens.TextSecondary
+                            text = stringResource(R.string.media_permission_grant),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
                         )
                     }
-                    Icon(
-                        imageVector = FluxIcons.chevronRight(FluxIconStyle.LINE),
-                        contentDescription = null,
-                        tint = AuraFlowTokens.TextSecondary,
-                        modifier = Modifier.size(20.dp)
+                }
+            }
+        } else if (folders.isEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AuraIllustration(
+                        type = AuraIllustrationType.FOLDER_EMPTY,
+                        modifier = Modifier.size(width = 180.dp, height = 128.dp)
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.media_empty_device),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AuraFlowTokens.TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(AuraFlowTokens.GlassSurface)
+                            .border(1.dp, AuraFlowTokens.GlassBorder, CircleShape)
+                            .clickable(onClick = onRescanClick)
+                            .padding(horizontal = 18.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.media_rescan),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AuraFlowTokens.TextPrimary
+                        )
+                    }
+                }
+            }
+        } else {
+            items(folders, key = { it.key }) { folder ->
+                AuraGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenFolder(folder) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = FluxIcons.folder(FluxIconStyle.SOLID),
+                            contentDescription = null,
+                            tint = LocalAuraPalette.current.accent
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = folder.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = AuraFlowTokens.TextPrimary
+                            )
+                            val countLabel = if (folder.totalCount == 1) "1 file" else "${folder.totalCount} files"
+                            Text(
+                                text = "${folder.relativePath} · $countLabel",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AuraFlowTokens.TextSecondary
+                            )
+                        }
+                        Icon(
+                            imageVector = FluxIcons.chevronRight(FluxIconStyle.LINE),
+                            contentDescription = null,
+                            tint = AuraFlowTokens.TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -2194,6 +2537,7 @@ private fun formatTrackTime(durationMs: Long): String {
 @Composable
 private fun NowPlayingOverlay(
     item: MediaItem,
+    artwork: ImageBitmap?,
     isPlaying: Boolean,
     isFavorite: Boolean,
     orderMode: PlaybackOrderMode,
@@ -2203,8 +2547,10 @@ private fun NowPlayingOverlay(
     sleepTimerEnabled: Boolean,
     sleepTimerMinutes: Int,
     progress: Float,
+    playbackError: String?,
     videoMode: VideoDisplayMode,
     onVideoModeChange: (VideoDisplayMode) -> Unit,
+    onAttachVideoSurface: (Surface?) -> Unit,
     onProgressChange: (Float) -> Unit,
     onPlayPauseToggle: () -> Unit,
     onCycleOrderMode: () -> Unit,
@@ -2358,37 +2704,62 @@ private fun NowPlayingOverlay(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(AuraFlowTokens.RadiusCard))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                LocalAuraPalette.current.clampedAmbient,
-                                AuraFlowTokens.BackgroundDeep
-                            )
-                        )
-                    )
+                    .background(Color.Black)
                     .border(1.dp, AuraFlowTokens.GlassBorderStrong, RoundedCornerShape(AuraFlowTokens.RadiusCard)),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    AuraFormatBadge(text = item.formatBadge, tone = AuraBadgeTone.VIDEO)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = AuraFlowTokens.TextPrimary
-                    )
-                    Text(
-                        text = "16:9 Hardware Surface Ready",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AuraFlowTokens.TextSecondary
-                    )
-                }
+                AndroidView(
+                    factory = { ctx ->
+                        TextureView(ctx).apply {
+                            var activeSurface: Surface? = null
+                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                override fun onSurfaceTextureAvailable(
+                                    surfaceTexture: SurfaceTexture,
+                                    width: Int,
+                                    height: Int
+                                ) {
+                                    activeSurface?.release()
+                                    val surface = Surface(surfaceTexture)
+                                    activeSurface = surface
+                                    onAttachVideoSurface(surface)
+                                }
+
+                                override fun onSurfaceTextureSizeChanged(
+                                    surfaceTexture: SurfaceTexture,
+                                    width: Int,
+                                    height: Int
+                                ) = Unit
+
+                                override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                                    onAttachVideoSurface(null)
+                                    activeSurface?.release()
+                                    activeSurface = null
+                                    return true
+                                }
+
+                                override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         } else {
             SpinningCdWithVisualizer(
                 isPlaying = isPlaying,
                 stageSize = 269.dp, // 256dp + 5%
-                discSize = 187.dp   // 178dp + 5%
+                discSize = 187.dp,  // 178dp + 5%
+                artwork = artwork
+            )
+        }
+
+        if (playbackError != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = playbackError,
+                style = MaterialTheme.typography.labelSmall,
+                color = AuraFlowTokens.SemanticError,
+                textAlign = TextAlign.Center
             )
         }
 
@@ -2573,6 +2944,7 @@ private fun NowPlayingOverlay(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     queueTracks.forEach { queueTrack ->
                         val isCurrent = queueTrack.id == item.id
+                        val queueThumb = rememberMediaArtwork(queueTrack, sizePx = 160)?.bitmap
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2615,11 +2987,22 @@ private fun NowPlayingOverlay(
                                             .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
+                                        if (queueThumb != null) {
+                                            Image(
+                                                bitmap = queueThumb,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(CircleShape)
+                                            )
+                                        }
                                         Box(
                                             modifier = Modifier
                                                 .size(9.dp)
                                                 .clip(CircleShape)
                                                 .background(AuraFlowTokens.BackgroundOled)
+                                                .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                                         )
                                     }
                                 } else {
@@ -2635,6 +3018,19 @@ private fun NowPlayingOverlay(
                                             .border(1.dp, AuraFlowTokens.GlassBorder, RoundedCornerShape(AuraFlowTokens.RadiusVideoThumb)),
                                         contentAlignment = Alignment.Center
                                     ) {
+                                        if (queueThumb != null) {
+                                            Image(
+                                                bitmap = queueThumb,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.Black.copy(alpha = 0.24f))
+                                            )
+                                        }
                                         Icon(
                                             imageVector = FluxIcons.play(FluxIconStyle.SOLID),
                                             contentDescription = null,
