@@ -55,7 +55,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -173,7 +172,7 @@ fun FluxAppShell() {
     var minAudioSeconds by remember { mutableIntStateOf(40) }
     var sleepTimerEnabled by remember { mutableStateOf(false) }
     var sleepTimerMinutes by remember { mutableIntStateOf(30) }
-    var bassBoost by remember { mutableFloatStateOf(0.35f) }
+    var bassBoost by remember { mutableFloatStateOf(0f) }
     var replayGainEnabled by remember { mutableStateOf(true) }
     var eqPreset by remember { mutableStateOf(EqPreset.CUSTOM) }
     var customEqBands by remember { mutableStateOf(EqPreset.CUSTOM.bands) }
@@ -644,6 +643,7 @@ fun FluxAppShell() {
                                 )
                                 MainTab.PLAYLISTS -> PlaylistsTabContent(
                                     playlists = playlists,
+                                    availableTrackIds = remember(rawDeviceItems) { rawDeviceItems.map { it.id }.toSet() },
                                     onCreatePlaylistClick = { showCreatePlaylistSheet = true },
                                     onOpenPlaylist = { playlist -> selectedPlaylistId = playlist.id }
                                 )
@@ -1938,6 +1938,7 @@ private fun FolderDetailOverlay(
 @Composable
 private fun PlaylistsTabContent(
     playlists: List<PlaylistItem>,
+    availableTrackIds: Set<Long>,
     onCreatePlaylistClick: () -> Unit,
     onOpenPlaylist: (PlaylistItem) -> Unit
 ) {
@@ -2052,7 +2053,7 @@ private fun PlaylistsTabContent(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val count = playlist.trackIds.size
+                                val count = playlist.trackIds.count { it in availableTrackIds }
                                 Text(
                                     text = if (count == 1) "1 track" else "$count tracks",
                                     style = MaterialTheme.typography.bodySmall,
