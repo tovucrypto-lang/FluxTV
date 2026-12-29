@@ -1,0 +1,130 @@
+<p align="center">
+  <img src="./Logo/fluxtv-logo-full-aura.svg" alt="FluxTV Logo" width="260" />
+</p>
+
+<h1 align="center">FluxTV</h1>
+
+<p align="center">
+  <strong>Calm, 100% Offline Unified Audio &amp; Video Player for Android</strong><br />
+  Crafted with Kotlin, Jetpack Compose &amp; the <em>Aura Flow</em> OLED Design System
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Version-1.0.0-1FA0EF?style=flat-square" alt="Version 1.0.0" />
+  <img src="https://img.shields.io/badge/Platform-Android%2010%2B%20(API%2029–36)-0863F2?style=flat-square" alt="Android 10+" />
+  <img src="https://img.shields.io/badge/Kotlin-2.4%20%C2%B7%20Compose-7D0FF0?style=flat-square" alt="Kotlin & Jetpack Compose" />
+  <img src="https://img.shields.io/badge/Privacy-100%25%20Offline%20%C2%B7%20Zero%20Network-34D399?style=flat-square" alt="Zero Network" />
+</p>
+
+---
+
+## Overview
+
+**FluxTV** is a local-first Android media player that unifies offline **Audio** and **Video** into one calm, OLED-native experience (`#08090C`). Designed around the **Aura Flow** visual language, FluxTV pairs adaptive WCAG AA ambient lighting with tactile playback controls, folder-first organization, and strict zero-network privacy.
+
+---
+
+## Highlights in v1.0.0
+
+### Zero-Network Privacy by Architecture
+- **No network or ad permissions:** `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `RECORD_AUDIO`, and `AD_ID` are strictly forbidden.
+- **Automated CI Guardrail:** The custom Gradle task `:app:verifyPrivacyManifest` inspects the merged `AndroidManifest.xml` on every build and fails immediately if any forbidden permission is introduced.
+
+### Unified Library, Folders & Playlists
+- **Library:** Minimalist OLED entry screen with centered transparent Aura logo, calm greeting (`displayGreeting`), centered `All / Music / Video` filter pills, borderless Settings trigger, and a Floating Aura Mini-Player.
+- **Folders:** Folder-first browsing with full `FolderDetailOverlay` view, relative paths, file counts, empty-folder illustration, and instant playback.
+- **Playlists (Offline Persistent):**
+  - Create custom playlists via `CreatePlaylistBottomSheet` with local JSON persistence (`PlaylistLocalStore`).
+  - **Add new track:** Full-screen alphabetical (A → Z) track picker across all media, automatically excluding tracks already in the playlist, with real-time title search and `EMPTY_SEARCH` / `SUCCESS` states.
+  - **Swipe-to-Remove:** Smooth horizontal swipe left reveals a `72dp` icon-only coral Delete action.
+  - **Auto-managed `Favorite` Playlist:** Tapping the heart icon on the Player automatically adds/removes the current track from the `Favorite` playlist with full two-way sync.
+
+### Studio-Grade Now Playing Experience
+- **Adaptive Aura Ambient Background:** Clamps artwork HSL saturation (≤ 65%) and lightness (18%–35%) to guarantee WCAG AA (≥ 4.5:1) legibility for white typography.
+- **Audio & Video Unified Surface:** 60fps Spinning CD with 360° rounded-cap visualizer for audio, plus seamless `Audio | Video` pill switching for video files.
+- **Centered Synced Lyrics:** Clean centered lyric zone below the visualizer with active line emphasis and `24dp` vertical breathing room.
+- **Tactile Waveform & 5-Control Transport:** Rounded-cap interactive waveform scrubber with top-left elapsed time and top-right total duration, `Repeat All → Repeat One → Shuffle` cycle toggle, Skip Prev/Next, Play/Pause, and a **Playing Queue BottomSheet** scoped to the active Folder, Playlist, or Library.
+- **Overflow `More (⋮)` Menu:** Quick access to **Add to playlist** and **Sleep Timer** BottomSheets directly from the Player AppBar.
+
+### Headphones, Audio Effects & Settings
+- **Sleep Timer (1–90 mins):** Toggle + slim `AuraSlider` with gentle 15s fade-out hint, synced between Settings and Player.
+- **Headphones & Audio Effects:**
+  - **Sound Effects BottomSheet** with 5 selectable radio cards (*System Spatial Audio*, *Sound Spaces / Convolution Reverb*, *Headphone Crossfeed*, *3D Virtualizer / Stereo Widening*, *Original*).
+  - **Bass Boost** & **ReplayGain Normalization**.
+  - **10-Band Graphic Equalizer:** 3×3 illustrated preset grid (*Custom, Rock, Jazz, Pop, Classical, Hip Hop, Blues, Electronic, Metal*) paired with 10 vertical bands (`100% / 50% / 0 / -50% / -100%`).
+- **Filter Audio Files:** Hide small files by size (`0KB – 2MB`) and short clips by length (`0 sec – 5 mins`).
+- **3.0s Kinetic Aura Splash Screen:** Seamless OLED transition from Android 12+ system splash into the main shell.
+
+---
+
+## Aura Flow Design System
+
+FluxTV maintains a 1:1 synchronized design system across Android Compose and a standalone offline web specification:
+
+- **Interactive Web Spec:** Open [`DesignSystem.html`](./DesignSystem.html) locally in any browser (zero CDN dependencies, bilingual EN/VI) to test WCAG AA color clamping, 36 dual-style icons (`Line 2px` & `Solid`), 6 OLED illustrations, interactive components, and 3 Android screen prototypes.
+- **Architecture & Technical Docs:**
+  - [`Fluxtv_Product&ArchitectureSpecification.md`](./Fluxtv_Product&ArchitectureSpecification.md) — Product vision & architecture specification
+  - [`FluxTV_TechnicalDesignDoc.md`](./FluxTV_TechnicalDesignDoc.md) — Detailed technical design document (Scoped Storage, Media3 DSP, Glance Widgets, CI Guardrails)
+
+### `:core:designsystem` Component Catalog
+| File | Key Components / Tokens |
+| :--- | :--- |
+| `theme/AuraFlowTokens.kt` | OLED surfaces, Full Aura brand gradient (`#0863F2` → `#1FA0EF` → `#7D0FF0`), radii, canonical spacing (`AppBarContentSpacing = 40dp`, `SectionTitleSpacing = 24dp`, `PlayerInfoToCdSpacing = 32dp`) |
+| `theme/AuraColorClamper.kt` | HSL saturation/lightness clamping engine enforcing WCAG AA ≥ 4.5:1 |
+| `icon/FluxIcons.kt` | 36 dual-style vector icons (`LINE` 2dp round/round & `SOLID`) |
+| `illustration/AuraIllustrations.kt` | 6 OLED Canvas illustrations (`Empty Search`, `Folder Empty`, `Playlists Empty`, `File Error`, `Save Confirm`, `Success`) |
+| `component/AuraSurfaces.kt` | `AuraAmbientBackground`, `AuraGlassCard`, `AuraFilterPill`, `AuraFormatBadge`, `AudioVideoModeToggle`, `AuraSlider`, `AuraToggleSwitch`, `AuraRadioOptionCard` |
+| `component/AuraControls.kt` | `AuraSectionHeader`, `AuraSearchField`, `AuraBottomSheet`, `AuraMoreMenu`, `AuraMoreMenuItem`, `AuraSwipeRevealDeleteRow` |
+| `component/AuraGraphicEqualizer.kt` | `EqPresetGrid` (3×3 illustrated presets) & `TenBandGraphicEqualizer` |
+| `component/AuraPlayerVisuals.kt` | `SpinningCdWithVisualizer`, `RoundedWaveformScrubber`, `FloatingAuraMiniPlayer` |
+| `component/AuraSplashScreen.kt` | 3.0s kinetic Full Aura splash screen |
+
+---
+
+## Project Structure
+
+```text
+FluxTV/
+├── app/                                       # Android application module & navigation shell
+│   └── src/main/java/com/vutx/fluxtv/
+│       ├── MainActivity.kt                    # Edge-to-edge OLED entry activity
+│       ├── data/PlaylistLocalStore.kt         # Offline SharedPreferences JSON persistence
+│       └── ui/FluxAppShell.kt                 # Library, Folders, Playlists, Player, Settings, Audio Effects
+├── core/
+│   ├── model/                                 # Pure Kotlin domain models (MediaItem, FolderNode, PlaylistItem, DSP, PlaybackOrderMode)
+│   └── designsystem/                          # Reusable Aura Flow Compose Design System
+├── Logo/                                      # Official FluxTV & Vutx vector SVGs & adaptive assets
+├── DesignSystem.html                          # Offline interactive Design System showcase (EN / VI)
+├── FluxTV_TechnicalDesignDoc.md               # Technical Design Document
+└── Fluxtv_Product&ArchitectureSpecification.md
+```
+
+---
+
+## Building Locally
+
+### Requirements
+- **Android Studio** (JDK 17+ / JBR bundled)
+- **Android SDK** with `compileSdk 37.1` (targetSdk `36`, minSdk `29`)
+
+### Build & Verify Commands
+```bash
+# Build debug APK
+./gradlew :app:assembleDebug
+
+# Verify Zero-Network Privacy Guardrail
+./gradlew :app:verifyPrivacyManifest
+
+# Build release APK (R8 minification & resource shrinking enabled)
+./gradlew :app:assembleRelease
+```
+
+---
+
+## Author
+
+<p align="left">
+  <img src="./Logo/Vutx_Logo.svg" alt="Tô Vũ Logo" width="40" align="left" style="margin-right:12px;" />
+  <strong>Developed by Tô Vũ</strong><br />
+  © 2026 Tô Vũ. All rights reserved.
+</p>

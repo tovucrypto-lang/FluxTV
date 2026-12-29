@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="FluxTV Icon — Aura">
+  <title>FluxTV Icon — Aura</title>
+  <defs>
+    <linearGradient id="fluxtv-icon-aura-gradient" gradientUnits="userSpaceOnUse" x1="185" y1="860" x2="845" y2="165">
+      <stop offset="0%" stop-color="#0863F2"/>
+      <stop offset="48.6%" stop-color="#1FA0EF"/>
+      <stop offset="100%" stop-color="#7D0FF0"/>
+    </linearGradient>
+  </defs>
+  <g id="fluxtv-icon" fill="url(#fluxtv-icon-aura-gradient)">
+    <g id="fluxtv-mark">
+      <circle id="note-head" cx="241.5" cy="756.5" r="96"/>
+      <path id="f-stem" d="M 384 788 L 384 382.5 A 211.5 211.5 0 0 1 595.5 171 L 813.5 171 A 64 64 0 0 1 813.5 299 L 595.5 299 A 83.5 83.5 0 0 0 512 382.5 L 512 788 A 64 64 0 0 1 384 788 Z"/>
+      <rect id="f-beat" x="562" y="448" width="228" height="128" rx="64" ry="64"/>
+    </g>
+  </g>
+</svg>

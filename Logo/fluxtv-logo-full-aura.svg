@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 320" width="1120" height="320" role="img" aria-label="FluxTV Logo — Full Aura">
+  <title>FluxTV Logo — Full Aura</title>
+  <defs>
+    <linearGradient id="fluxtv-full-aura-gradient" gradientUnits="userSpaceOnUse" x1="100.1" y1="280.0" x2="1023.9" y2="40.0">
+      <stop offset="0%" stop-color="#0863F2"/>
+      <stop offset="48.6%" stop-color="#1FA0EF"/>
+      <stop offset="100%" stop-color="#7D0FF0"/>
+    </linearGradient>
+  </defs>
+  <g id="fluxtv-logo" fill="url(#fluxtv-full-aura-gradient)">
+    <g id="fluxtv-mark">
+      <circle id="note-head" cx="107.09" cy="239.01" r="30.99"/>
+      <path id="f-stem" d="M 153.09 249.18 L 153.09 118.28 A 68.28 68.28 0 0 1 221.37 50 L 291.74 50 A 20.66 20.66 0 0 1 291.74 91.32 L 221.37 91.32 A 26.96 26.96 0 0 0 194.41 118.28 L 194.41 249.18 A 20.66 20.66 0 0 1 153.09 249.18 Z"/>
+      <rect id="f-beat" x="210.55" y="139.42" width="73.6" height="41.32" rx="20.66" ry="20.66"/>
+    </g>
+    <g id="fluxtv-wordmark" aria-label="luxTV">
+      <g id="word-lux">
+        <path id="glyph-l" d="M 330.4 68.75 A 18.75 18.75 0 0 1 367.9 68.75 L 367.9 251.25 A 18.75 18.75 0 0 1 330.4 251.25 Z"/>
+        <path id="glyph-u" d="M 393.9 130.75 A 18.75 18.75 0 0 1 431.4 130.75 L 431.4 199 A 34.5 37 0 0 0 500.4 199 L 500.4 130.75 A 18.75 18.75 0 0 1 537.9 130.75 L 537.9 251.25 A 18.75 18.75 0 0 1 500.4 251.25 L 500.4 248 C 489.9 262.5 476.9 273 456.4 273 C 421.9 273 393.9 239.85 393.9 199 Z"/>
+        <path id="glyph-x" d="M 564.31 141.81 A 18 18 0 0 1 591.49 118.19 L 630.9 163.56 L 670.31 118.19 A 18 18 0 0 1 697.49 141.81 L 654.75 191 L 697.49 240.19 A 18 18 0 0 1 670.31 263.81 L 630.9 218.44 L 591.49 263.81 A 18 18 0 0 1 564.31 240.19 L 607.06 191 Z"/>
+      </g>
+      <g id="word-tv">
+        <path id="glyph-T" d="M 716.65 50 L 837.15 50 A 18.75 18.75 0 0 1 837.15 87.5 L 795.65 87.5 L 795.65 251.25 A 18.75 18.75 0 0 1 758.15 251.25 L 758.15 87.5 L 716.65 87.5 A 18.75 18.75 0 0 1 716.65 50 Z"/>
+        <path id="glyph-V" d="M 867.09 74.72 A 18.25 18.25 0 0 1 901.21 61.78 L 950.23 190.97 A 5 5 0 0 0 959.58 190.97 L 1008.59 61.78 A 18.25 18.25 0 0 1 1042.71 74.72 L 971.96 261.22 A 18.25 18.25 0 0 1 937.84 261.22 Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

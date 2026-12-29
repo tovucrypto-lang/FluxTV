@@ -1,0 +1,12 @@
+<svg width="221" height="221" viewBox="0 0 221 221" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Vutx Logo — Aura">
+  <defs>
+    <linearGradient id="vutx-aura-gradient" gradientUnits="userSpaceOnUse" x1="28" y1="198" x2="194" y2="24">
+      <stop offset="0%" stop-color="#0863F2"/>
+      <stop offset="48.6%" stop-color="#1FA0EF"/>
+      <stop offset="100%" stop-color="#7D0FF0"/>
+    </linearGradient>
+  </defs>
+  <circle cx="110.379" cy="110.379" r="110.379" fill="url(#vutx-aura-gradient)"/>
+  <circle cx="110.379" cy="110.379" r="100.138" stroke-width="8" stroke="#FFFFFF"/>
+  <path d="M126.617 143.108L121.129 148.606L110.823 158.912L95.0195 143.108L105.326 132.803L110.823 138.3L116.31 132.803L126.617 143.108ZM110.823 103.949L138.3 76.4628H158.912L121.129 114.255L158.912 152.048H138.3L110.823 124.561L83.3369 152.048H62.7245L100.517 114.255L62.7245 76.4628H83.3369L110.823 103.949ZM92.2665 119.753L81.9599 130.058L28.374 76.4628H48.9863L92.2665 119.753ZM139.677 130.058L129.37 119.753L172.65 76.4628H193.263L139.677 130.058Z" fill="#FFFFFF"/>
+</svg>
