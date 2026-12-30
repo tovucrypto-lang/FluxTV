@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 
 data class LoadedMediaArtwork(
     val bitmap: ImageBitmap,
+    val androidBitmap: Bitmap,
     val dominantColorArgb: Long
 )
 
@@ -53,7 +54,11 @@ object LocalMediaArtworkLoader {
             }
             rawBitmap?.let { bmp ->
                 val dominant = extractDominantColorArgb(bmp)
-                LoadedMediaArtwork(bitmap = bmp.asImageBitmap(), dominantColorArgb = dominant)
+                LoadedMediaArtwork(
+                    bitmap = bmp.asImageBitmap(),
+                    androidBitmap = bmp,
+                    dominantColorArgb = dominant
+                )
             }
         }
 

@@ -39,7 +39,11 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vutx.fluxtv.core.designsystem.theme.AuraFlowTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -93,15 +97,15 @@ private object FluxVectorPaths {
 }
 
 /**
- * Minimal 3.0-second choreographed Aura Flow Splash Screen.
- * Focuses purely on kinetic logo animation, ambient OLED lighting, and the copyright footer.
+ * Minimal 5.0-second choreographed Aura Flow Splash Screen.
+ * Focuses purely on kinetic logo animation, ambient OLED lighting, and the compact copyright footer.
  */
 @Composable
 fun AuraSplashScreen(
     copyrightText: String,
     onSplashFinished: () -> Unit,
     modifier: Modifier = Modifier,
-    durationMs: Long = 3000L,
+    durationMs: Long = 5000L,
     footerBadge: (@Composable () -> Unit)? = null
 ) {
     val stemPath = remember { PathParser().parsePathString(FluxVectorPaths.STEM_PATH).toPath() }
@@ -127,59 +131,62 @@ fun AuraSplashScreen(
             haloPhase.animateTo(1f, tween(durationMillis = durationMs.toInt(), easing = LinearEasing))
         }
 
-        // Phase 1 (0..650ms): Ambient OLED Aura glow blooms + sonic ripples + F note-head pop
+        // Phase 1 (0..1100ms): Ambient OLED Aura glow blooms + sonic ripples + F note-head pop
         launch {
-            ambientBloom.animateTo(1f, tween(durationMillis = 900, easing = AuraEase))
+            ambientBloom.animateTo(1f, tween(durationMillis = 1200, easing = AuraEase))
         }
         launch {
-            rippleProgress.animateTo(1f, tween(durationMillis = 1280, easing = FastOutSlowInEasing))
+            rippleProgress.animateTo(1f, tween(durationMillis = 1800, easing = FastOutSlowInEasing))
         }
         launch {
-            delay(90)
-            notePop.animateTo(1f, tween(durationMillis = 480, easing = AuraOvershoot))
-        }
-
-        // Phase 2 (260..980ms): F stem sweeps up, beat pill glides out, centered 360° halo pulses & fades cleanly
-        launch {
-            delay(250)
-            stemProgress.animateTo(1f, tween(durationMillis = 540, easing = AuraEase))
-        }
-        launch {
-            delay(480)
-            beatProgress.animateTo(1f, tween(durationMillis = 440, easing = AuraOvershoot))
-        }
-        launch {
-            delay(280)
-            haloVisibility.animateTo(1f, tween(durationMillis = 320, easing = AuraEase))
             delay(140)
-            haloVisibility.animateTo(0f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
+            notePop.animateTo(1f, tween(durationMillis = 620, easing = AuraOvershoot))
         }
 
-        // Phase 3 (980..1820ms): F mark glides left while "luxTV" cascades into exact horizontal lockup
+        // Phase 2 (380..1650ms): F stem sweeps up, beat pill glides out, centered 360° halo pulses & fades cleanly
         launch {
-            delay(980)
-            lockupShift.animateTo(1f, tween(durationMillis = 680, easing = AuraEase))
+            delay(380)
+            stemProgress.animateTo(1f, tween(durationMillis = 720, easing = AuraEase))
+        }
+        launch {
+            delay(700)
+            beatProgress.animateTo(1f, tween(durationMillis = 560, easing = AuraOvershoot))
+        }
+        launch {
+            delay(440)
+            haloVisibility.animateTo(1f, tween(durationMillis = 480, easing = AuraEase))
+            delay(360)
+            haloVisibility.animateTo(0f, tween(durationMillis = 380, easing = FastOutSlowInEasing))
+        }
+
+        // Phase 3 (1550..2750ms): F mark glides left while "luxTV" cascades into exact horizontal lockup
+        launch {
+            delay(1550)
+            lockupShift.animateTo(1f, tween(durationMillis = 820, easing = AuraEase))
         }
         glyphReveals.forEachIndexed { index, anim ->
             launch {
-                delay(1140L + index * 78L)
-                anim.animateTo(1f, tween(durationMillis = 460, easing = AuraEase))
+                delay(1780L + index * 110L)
+                anim.animateTo(1f, tween(durationMillis = 560, easing = AuraEase))
             }
         }
 
-        // Phase 4 (1400..2350ms): Specular glass sheen sweeps across lockup + copyright line fades in
+        // Phase 4 (2100..4400ms): Dual specular glass sheen passes + compact copyright line fades in
         launch {
-            delay(1580)
-            sheenProgress.animateTo(1.35f, tween(durationMillis = 760, easing = FastOutSlowInEasing))
+            delay(2450)
+            sheenProgress.animateTo(1.35f, tween(durationMillis = 920, easing = FastOutSlowInEasing))
+            delay(320)
+            sheenProgress.snapTo(-0.35f)
+            sheenProgress.animateTo(1.35f, tween(durationMillis = 880, easing = FastOutSlowInEasing))
         }
         launch {
-            delay(1280)
-            copyrightAlpha.animateTo(1f, tween(durationMillis = 620, easing = AuraEase))
+            delay(2050)
+            copyrightAlpha.animateTo(1f, tween(durationMillis = 760, easing = AuraEase))
         }
 
-        // Phase 5 (2600..3000ms): Seamless depth-lift exit into Main Screen
-        delay((durationMs - 400L).coerceAtLeast(1800L))
-        exitProgress.animateTo(1f, tween(durationMillis = 400, easing = FastOutSlowInEasing))
+        // Phase 5 (4550..5000ms): Seamless depth-lift exit into Main Screen
+        delay((durationMs - 450L).coerceAtLeast(1800L))
+        exitProgress.animateTo(1f, tween(durationMillis = 450, easing = FastOutSlowInEasing))
         onSplashFinished()
     }
 
@@ -414,17 +421,25 @@ fun AuraSplashScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Minimal Copyright Footer Only
+            // Compact Copyright Footer Only
             Row(
                 modifier = Modifier.graphicsLayer { alpha = copyrightAlpha.value },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 footerBadge?.invoke()
                 Text(
                     text = copyrightText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AuraFlowTokens.TextTertiary
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        letterSpacing = (-0.2).sp
+                    ),
+                    color = AuraFlowTokens.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

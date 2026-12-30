@@ -1,13 +1,23 @@
 package com.vutx.fluxtv.ui
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.SurfaceTexture
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.view.Surface
 import android.view.TextureView
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,6 +58,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,15 +73,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -79,10 +93,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.vutx.fluxtv.R
+import com.vutx.fluxtv.data.FluxLocalStateStore
 import com.vutx.fluxtv.data.LocalMediaRepository
+import com.vutx.fluxtv.data.PersistedAppSettings
 import com.vutx.fluxtv.data.PlaylistLocalStore
 import com.vutx.fluxtv.data.rememberMediaArtwork
-import com.vutx.fluxtv.player.FluxMediaPlayerController
+import com.vutx.fluxtv.player.FluxPlaybackManager
+import com.vutx.fluxtv.player.PlaybackQueueSource
 import com.vutx.fluxtv.core.designsystem.component.AudioVideoModeToggle
 import com.vutx.fluxtv.core.designsystem.component.AuraAmbientBackground
 import com.vutx.fluxtv.core.designsystem.component.AuraBadgeTone
@@ -123,20 +140,53 @@ import com.vutx.fluxtv.core.model.VideoDisplayMode
 
 private enum class MainTab { LIBRARY, FOLDERS, PLAYLISTS }
 
-private const val FAVORITE_PLAYLIST_NAME = "Favorite"
-
-private sealed interface PlaybackQueueSource {
-    data object Library : PlaybackQueueSource
-    data class Folder(val key: String) : PlaybackQueueSource
-    data class Playlist(val id: Long) : PlaybackQueueSource
-}
+private const val FAVORITE_PLAYLIST_NAME = FluxPlaybackManager.FAVORITE_PLAYLIST_NAME
+private const val GREETING_ROTATION_INTERVAL_MS = 4L * 60L * 60L * 1000L // 4 hours
 
 @Composable
-fun FluxAppShell() {
+fun FluxAppShell(
+    openPlayerSignal: Int = 0,
+    isInPipMode: Boolean = false,
+    onEnterPipMode: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mediaRepository = remember(context) { LocalMediaRepository(context) }
     val playlistStore = remember(context) { PlaylistLocalStore(context) }
+    val stateStore = remember(context) { FluxLocalStateStore(context) }
+
+    remember(context) {
+        FluxPlaybackManager.ensureInitialized(context)
+        true
+    }
+    val playback by FluxPlaybackManager.state.collectAsState()
+
+    val initialSettings = remember(stateStore) { stateStore.loadSettings() }
+    val welcomeGreetings = remember(context) {
+        context.resources.getStringArray(R.array.welcome_greetings).toList()
+    }
+    val initialGreeting = remember(stateStore, welcomeGreetings.size) {
+        stateStore.pickNextGreetingIndex(welcomeGreetings.size)
+    }
+    var greetingIndex by remember { mutableIntStateOf(initialGreeting.first) }
+    var greetingUpdatedAtMs by remember { mutableLongStateOf(initialGreeting.second) }
+
+    fun rotateGreetingIfFourHoursElapsed() {
+        val now = System.currentTimeMillis()
+        if (now - greetingUpdatedAtMs >= GREETING_ROTATION_INTERVAL_MS) {
+            val (nextIdx, ts) = stateStore.pickNextGreetingIndex(welcomeGreetings.size, now)
+            greetingIndex = nextIdx
+            greetingUpdatedAtMs = ts
+        }
+    }
+
+    // Automatically rotate greeting every 4 hours while app stays open
+    LaunchedEffect(greetingUpdatedAtMs, welcomeGreetings.size) {
+        val elapsed = (System.currentTimeMillis() - greetingUpdatedAtMs).coerceAtLeast(0L)
+        val remaining = (GREETING_ROTATION_INTERVAL_MS - elapsed).coerceAtLeast(1_000L)
+        delay(remaining)
+        rotateGreetingIfFourHoursElapsed()
+    }
 
     var hasMediaPermission by remember { mutableStateOf(LocalMediaRepository.hasAnyMediaPermission(context)) }
     var hasRequestedPermission by remember { mutableStateOf(false) }
@@ -150,33 +200,76 @@ fun FluxAppShell() {
     var selectedFolderKey by remember { mutableStateOf<String?>(null) }
 
     var currentTab by remember { mutableStateOf(MainTab.LIBRARY) }
-    var filter by remember { mutableStateOf(LibraryFilter.ALL) }
-    var activeTrackId by remember { mutableStateOf<Long?>(null) }
-    var isPlaying by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var currentPositionMs by remember { mutableLongStateOf(0L) }
-    var preparedDurationMs by remember { mutableLongStateOf(0L) }
-    var playbackError by remember { mutableStateOf<String?>(null) }
-    var playbackOrderMode by remember { mutableStateOf(PlaybackOrderMode.REPEAT_ALL) }
-    var queueSource by remember { mutableStateOf<PlaybackQueueSource>(PlaybackQueueSource.Library) }
-    var videoMode by remember { mutableStateOf(VideoDisplayMode.VIDEO) }
-    var showNowPlaying by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(initialSettings.libraryFilter) }
+    var showNowPlaying by remember { mutableStateOf(openPlayerSignal > 0) }
+    var isVideoFullScreen by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showAudioEffects by remember { mutableStateOf(false) }
-    var showSplash by remember { mutableStateOf(true) }
-    var auraIntensity by remember { mutableFloatStateOf(0.78f) }
-    // Off by default so every audio & video file on the user's phone is visible immediately
-    var filterBySizeEnabled by remember { mutableStateOf(false) }
-    var minFileSizeKb by remember { mutableIntStateOf(0) }
-    var filterByLengthEnabled by remember { mutableStateOf(false) }
-    var minAudioSeconds by remember { mutableIntStateOf(40) }
-    var sleepTimerEnabled by remember { mutableStateOf(false) }
-    var sleepTimerMinutes by remember { mutableIntStateOf(30) }
-    var bassBoost by remember { mutableFloatStateOf(0f) }
-    var replayGainEnabled by remember { mutableStateOf(true) }
-    var eqPreset by remember { mutableStateOf(EqPreset.CUSTOM) }
-    var customEqBands by remember { mutableStateOf(EqPreset.CUSTOM.bands) }
-    var selectedSoundEffect by remember { mutableStateOf(SoundEffectOption.SYSTEM_SPATIAL_AUDIO) }
+    var showSplash by remember { mutableStateOf(openPlayerSignal == 0) }
+
+    // Exit fullscreen automatically when entering PiP, switching to Audio mode, or closing Player
+    LaunchedEffect(isInPipMode, showNowPlaying, playback.videoMode, playback.currentItem?.id) {
+        if (isInPipMode || !showNowPlaying || playback.videoMode == VideoDisplayMode.AUDIO_ONLY || playback.currentItem?.supportsVideoToggle != true) {
+            isVideoFullScreen = false
+        }
+    }
+
+    // Open Now Playing directly when launched from Notification or Home Screen Widget
+    LaunchedEffect(openPlayerSignal) {
+        if (openPlayerSignal > 0) {
+            showSplash = false
+            showNowPlaying = true
+        }
+    }
+
+    // Persisted user Settings restored immediately on launch
+    var auraIntensity by remember { mutableFloatStateOf(initialSettings.auraIntensity) }
+    var filterBySizeEnabled by remember { mutableStateOf(initialSettings.filterBySizeEnabled) }
+    var minFileSizeKb by remember { mutableIntStateOf(initialSettings.minFileSizeKb) }
+    var filterByLengthEnabled by remember { mutableStateOf(initialSettings.filterByLengthEnabled) }
+    var minAudioSeconds by remember { mutableIntStateOf(initialSettings.minAudioSeconds) }
+    var sleepTimerEnabled by remember { mutableStateOf(initialSettings.sleepTimerEnabled) }
+    var sleepTimerMinutes by remember { mutableIntStateOf(initialSettings.sleepTimerMinutes) }
+    var bassBoost by remember { mutableFloatStateOf(initialSettings.bassBoost) }
+    var replayGainEnabled by remember { mutableStateOf(initialSettings.replayGainEnabled) }
+    var eqPreset by remember { mutableStateOf(initialSettings.eqPreset) }
+    var customEqBands by remember { mutableStateOf(initialSettings.customEqBands) }
+    var selectedSoundEffect by remember { mutableStateOf(initialSettings.soundEffect) }
+
+    // Persist every Settings change immediately so it applies on every future app launch
+    LaunchedEffect(
+        auraIntensity,
+        filterBySizeEnabled,
+        minFileSizeKb,
+        filterByLengthEnabled,
+        minAudioSeconds,
+        sleepTimerEnabled,
+        sleepTimerMinutes,
+        bassBoost,
+        replayGainEnabled,
+        eqPreset,
+        customEqBands,
+        selectedSoundEffect,
+        filter
+    ) {
+        stateStore.saveSettings(
+            PersistedAppSettings(
+                auraIntensity = auraIntensity,
+                filterBySizeEnabled = filterBySizeEnabled,
+                minFileSizeKb = minFileSizeKb,
+                filterByLengthEnabled = filterByLengthEnabled,
+                minAudioSeconds = minAudioSeconds,
+                sleepTimerEnabled = sleepTimerEnabled,
+                sleepTimerMinutes = sleepTimerMinutes,
+                bassBoost = bassBoost,
+                replayGainEnabled = replayGainEnabled,
+                eqPreset = eqPreset,
+                customEqBands = customEqBands,
+                soundEffect = selectedSoundEffect,
+                libraryFilter = filter
+            )
+        )
+    }
 
     fun triggerDeviceScan() {
         val granted = LocalMediaRepository.hasAnyMediaPermission(context)
@@ -189,9 +282,6 @@ fun FluxAppShell() {
             isScanningMedia = true
             val snapshot = mediaRepository.scanDeviceMedia()
             rawDeviceItems = snapshot.items
-            if (activeTrackId == null && snapshot.items.isNotEmpty()) {
-                activeTrackId = snapshot.items.first().id
-            }
             isScanningMedia = false
         }
     }
@@ -203,25 +293,50 @@ fun FluxAppShell() {
         triggerDeviceScan()
     }
 
-    // Re-check permissions & refresh local MediaStore whenever app resumes (e.g. after Settings or new files)
+    // Keep playlists synced two-way with FluxPlaybackManager (Notification & Widget Favorite button)
+    DisposableEffect(Unit) {
+        FluxPlaybackManager.setPlaylistsListener { updated ->
+            playlists = updated
+        }
+        onDispose {
+            FluxPlaybackManager.setPlaylistsListener(null)
+        }
+    }
+    LaunchedEffect(playlists) {
+        FluxPlaybackManager.syncPlaylists(playlists)
+    }
+
+    // Persist playback state on pause/stop and refresh MediaStore on resume (never kill background playback)
     DisposableEffect(context) {
         val lifecycleOwner = context as? LifecycleOwner
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                triggerDeviceScan()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    triggerDeviceScan()
+                    rotateGreetingIfFourHoursElapsed()
+                }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    FluxPlaybackManager.persistState(immediate = true)
+                }
+                else -> Unit
             }
         }
         lifecycleOwner?.lifecycle?.addObserver(observer)
         onDispose {
+            FluxPlaybackManager.persistState(immediate = true)
             lifecycleOwner?.lifecycle?.removeObserver(observer)
         }
     }
 
-    // Initial scan if permission already granted, or auto-prompt once right after splash finishes
+    // Initial scan if permission already granted, and prompt for Media + Notification permissions on first run
     LaunchedEffect(showSplash) {
-        if (LocalMediaRepository.hasAnyMediaPermission(context)) {
+        val hasMedia = LocalMediaRepository.hasAnyMediaPermission(context)
+        if (hasMedia) {
             triggerDeviceScan()
-        } else if (!showSplash && !hasRequestedPermission) {
+        }
+        val needsNotifPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (!showSplash && !hasRequestedPermission && (!hasMedia || needsNotifPermission)) {
             hasRequestedPermission = true
             permissionLauncher.launch(LocalMediaRepository.requiredPermissions())
         }
@@ -255,255 +370,162 @@ fun FluxAppShell() {
             .sortedBy { it.displayName.lowercase() }
     }
 
-    val activeEqBands = if (eqPreset == EqPreset.CUSTOM) customEqBands else eqPreset.bands
-    val selectedPlaylist = playlists.firstOrNull { it.id == selectedPlaylistId }
-    val selectedFolder = visibleFolders.firstOrNull { it.key == selectedFolderKey }
-    val currentItem = visibleItems.firstOrNull { it.id == activeTrackId }
-        ?: rawDeviceItems.firstOrNull { it.id == activeTrackId }
-        ?: visibleItems.firstOrNull()
-    val favoritePlaylist = playlists.firstOrNull {
-        it.name.equals(FAVORITE_PLAYLIST_NAME, ignoreCase = true)
-    }
-    val isCurrentFavorite = currentItem != null && favoritePlaylist?.trackIds?.contains(currentItem.id) == true
-
-    val (activeQueueLabel, activeQueueTracks) = when (val src = queueSource) {
-        PlaybackQueueSource.Library -> "Library" to visibleItems
-        is PlaybackQueueSource.Folder -> {
-            val folder = visibleFolders.firstOrNull { it.key == src.key }
-            val tracks = visibleItems.filter { it.folderPath == src.key }.ifEmpty { visibleItems }
-            "Folder · ${folder?.displayName ?: src.key}" to tracks
-        }
-        is PlaybackQueueSource.Playlist -> {
-            val pl = playlists.firstOrNull { it.id == src.id }
-            val tracks = pl?.trackIds?.mapNotNull { id -> rawDeviceItems.firstOrNull { it.id == id } }.orEmpty()
-            if (pl != null && tracks.isNotEmpty()) {
-                "Playlist · ${pl.name}" to tracks
-            } else {
-                "Library" to visibleItems
-            }
-        }
-    }
-
-    val onTrackCompleteRef = remember { mutableStateOf<() -> Unit>({}) }
-    val playerController = remember(context) {
-        FluxMediaPlayerController(
-            context = context,
-            onPrepared = { durMs ->
-                preparedDurationMs = durMs
-                playbackError = null
-            },
-            onCompletion = {
-                onTrackCompleteRef.value.invoke()
-            },
-            onError = { errMsg ->
-                playbackError = errMsg
-                isPlaying = false
-            }
+    // Feed live catalog into FluxPlaybackManager so Foreground Service & Widgets stay in sync
+    LaunchedEffect(visibleItems, visibleFolders) {
+        FluxPlaybackManager.updateMediaCatalog(
+            items = visibleItems,
+            folderDisplayMap = visibleFolders.associate { it.key to it.displayName }
         )
     }
 
-    DisposableEffect(playerController) {
-        onDispose { playerController.release() }
-    }
+    val activeEqBands = if (eqPreset == EqPreset.CUSTOM) customEqBands else eqPreset.bands
+    val selectedPlaylist = playlists.firstOrNull { it.id == selectedPlaylistId }
+    val selectedFolder = visibleFolders.firstOrNull { it.key == selectedFolderKey }
+    val currentItem = playback.currentItem
 
     fun startTrack(track: MediaItem, newQueueSource: PlaybackQueueSource? = null, openPlayer: Boolean = false) {
-        if (newQueueSource != null) {
-            queueSource = newQueueSource
-        }
-        activeTrackId = track.id
-        preparedDurationMs = track.durationMs
-        currentPositionMs = 0L
-        progress = 0f
-        playbackError = null
-        videoMode = VideoDisplayMode.VIDEO
-        isPlaying = true
-        playerController.loadAndPlay(track, autoPlay = true)
+        FluxPlaybackManager.playTrack(track, newQueueSource)
         if (openPlayer) {
             showNowPlaying = true
         }
     }
 
-    fun togglePlayPause() {
-        val track = currentItem ?: return
-        if (isPlaying) {
-            playerController.pause()
-            isPlaying = false
-        } else {
-            if (playerController.durationMs() <= 0L) {
-                playerController.loadAndPlay(track, autoPlay = true)
-            } else {
-                playerController.play()
-            }
-            isPlaying = true
-        }
-    }
-
-    fun stepQueue(direction: Int, fromCompletion: Boolean = false) {
-        val track = currentItem ?: return
-        if (activeQueueTracks.isEmpty()) return
-        if (playbackOrderMode == PlaybackOrderMode.REPEAT_ONE) {
-            playerController.seekTo(0L)
-            currentPositionMs = 0L
-            progress = 0f
-            if (fromCompletion || isPlaying) {
-                playerController.play()
-                isPlaying = true
-            }
-            return
-        }
-        val currentQueuePos = activeQueueTracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        val nextTrack = if (playbackOrderMode == PlaybackOrderMode.SHUFFLE && activeQueueTracks.size > 1) {
-            activeQueueTracks.filter { it.id != track.id }.random()
-        } else {
-            val nextPos = (currentQueuePos + direction + activeQueueTracks.size) % activeQueueTracks.size
-            activeQueueTracks[nextPos]
-        }
-        startTrack(nextTrack, openPlayer = false)
-    }
-
-    onTrackCompleteRef.value = { stepQueue(+1, fromCompletion = true) }
-
-    // Real-time progress ticker synced to MediaPlayer position
-    LaunchedEffect(isPlaying, currentItem?.id) {
-        while (isPlaying && currentItem != null) {
-            val dur = playerController.durationMs().takeIf { it > 0L }
-                ?: preparedDurationMs.takeIf { it > 0L }
-                ?: currentItem.durationMs
-            val pos = playerController.currentPositionMs()
-            currentPositionMs = pos
-            if (dur > 0L) {
-                progress = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-            }
-            delay(250L)
-        }
-    }
-
-    // Sync hardware Equalizer & BassBoost effects live
+    // Sync hardware Equalizer, BassBoost & Sleep Timer with process-wide playback hub
     LaunchedEffect(activeEqBands) {
-        playerController.updateEqualizerBands(activeEqBands)
+        FluxPlaybackManager.updateEqualizerBands(activeEqBands)
     }
     LaunchedEffect(bassBoost) {
-        playerController.updateBassBoost(bassBoost)
+        FluxPlaybackManager.updateBassBoost(bassBoost)
     }
-
-    // Real Sleep Timer countdown with gentle 15s volume fade-out
     LaunchedEffect(sleepTimerEnabled, sleepTimerMinutes) {
-        if (!sleepTimerEnabled) {
-            playerController.setVolume(1f)
-            return@LaunchedEffect
-        }
-        var remainingSec = sleepTimerMinutes * 60
-        while (remainingSec > 0 && sleepTimerEnabled) {
-            if (remainingSec <= 15) {
-                playerController.setVolume(remainingSec / 15f)
-            } else {
-                playerController.setVolume(1f)
-            }
-            delay(1000L)
-            remainingSec -= 1
-        }
-        if (sleepTimerEnabled) {
-            playerController.pause()
-            playerController.setVolume(1f)
-            isPlaying = false
+        FluxPlaybackManager.configureSleepTimer(sleepTimerEnabled, sleepTimerMinutes) {
             sleepTimerEnabled = false
         }
     }
 
-    val currentArtwork = rememberMediaArtwork(currentItem, sizePx = 512)
+    val currentArtworkBitmap = remember(playback.artworkBitmap) {
+        playback.artworkBitmap?.asImageBitmap()
+    }
 
     FluxTvTheme(
-        seedColor = Color(currentArtwork?.dominantColorArgb ?: currentItem?.seedColorArgb ?: 0xFF1FA0EFL),
+        seedColor = Color(playback.artworkDominantColorArgb ?: currentItem?.seedColorArgb ?: 0xFF1FA0EFL),
         auraIntensity = auraIntensity
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AuraAmbientBackground {
-                when {
-                    showNowPlaying && currentItem != null -> {
-                        val effectiveDurationMs = preparedDurationMs.takeIf { it > 0L } ?: currentItem.durationMs
-                        NowPlayingOverlay(
-                            item = currentItem.copy(durationMs = effectiveDurationMs),
-                            artwork = currentArtwork?.bitmap,
-                            isPlaying = isPlaying,
-                            isFavorite = isCurrentFavorite,
-                            orderMode = playbackOrderMode,
-                            queueLabel = activeQueueLabel,
-                            queueTracks = activeQueueTracks,
-                            playlists = playlists,
-                            sleepTimerEnabled = sleepTimerEnabled,
-                            sleepTimerMinutes = sleepTimerMinutes,
-                            progress = progress,
-                            playbackError = playbackError,
-                            videoMode = videoMode,
-                            onVideoModeChange = { mode ->
-                                videoMode = mode
-                                if (mode == VideoDisplayMode.AUDIO_ONLY) {
-                                    playerController.attachVideoSurface(null)
-                                }
-                            },
-                            onAttachVideoSurface = { holder ->
-                                playerController.attachVideoSurface(holder)
-                            },
-                            onProgressChange = { newProgress ->
-                                progress = newProgress.coerceIn(0f, 1f)
-                                val targetMs = (progress * effectiveDurationMs).toLong()
-                                currentPositionMs = targetMs
-                                playerController.seekTo(targetMs)
-                            },
-                            onPlayPauseToggle = { togglePlayPause() },
-                            onCycleOrderMode = { playbackOrderMode = playbackOrderMode.next() },
-                            onSelectQueueTrack = { chosen ->
-                                startTrack(chosen, openPlayer = false)
-                            },
-                            onSleepTimerToggle = { sleepTimerEnabled = it },
-                            onSleepTimerMinutesChange = { sleepTimerMinutes = it.coerceIn(1, 90) },
-                            onToggleFavorite = {
-                                val existingFav = playlists.firstOrNull {
-                                    it.name.equals(FAVORITE_PLAYLIST_NAME, ignoreCase = true)
-                                }
-                                val updated = if (existingFav == null) {
-                                    val newFav = PlaylistItem(
-                                        id = System.currentTimeMillis(),
-                                        name = FAVORITE_PLAYLIST_NAME,
-                                        trackIds = listOf(currentItem.id)
-                                    )
-                                    listOf(newFav) + playlists
-                                } else if (currentItem.id in existingFav.trackIds) {
-                                    playlists.map { pl ->
-                                        if (pl.id == existingFav.id) {
-                                            pl.copy(trackIds = pl.trackIds.filterNot { id -> id == currentItem.id })
-                                        } else pl
+        if (isInPipMode && currentItem != null && currentItem.supportsVideoToggle) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                VideoTextureSurface(
+                    onAttachVideoSurface = { surface ->
+                        FluxPlaybackManager.attachVideoSurface(surface)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize()) {
+                AuraAmbientBackground {
+                    when {
+                        showNowPlaying && currentItem != null && isVideoFullScreen &&
+                            currentItem.supportsVideoToggle && playback.videoMode == VideoDisplayMode.VIDEO -> {
+                            val effectiveDurationMs = playback.durationMs.takeIf { it > 0L } ?: currentItem.durationMs
+                            FullScreenVideoOverlay(
+                                item = currentItem.copy(durationMs = effectiveDurationMs),
+                                isPlaying = playback.isPlaying,
+                                progress = playback.progress,
+                                onAttachVideoSurface = { surface ->
+                                    FluxPlaybackManager.attachVideoSurface(surface)
+                                },
+                                onProgressChange = { newProgress ->
+                                    val targetMs = (newProgress.coerceIn(0f, 1f) * effectiveDurationMs).toLong()
+                                    FluxPlaybackManager.seekTo(targetMs)
+                                },
+                                onPlayPauseToggle = { FluxPlaybackManager.togglePlayPause() },
+                                onRewind10s = { FluxPlaybackManager.seekBy(-10_000L) },
+                                onForward10s = { FluxPlaybackManager.seekBy(+10_000L) },
+                                onEnterPipMode = {
+                                    isVideoFullScreen = false
+                                    onEnterPipMode()
+                                },
+                                onExitFullScreen = { isVideoFullScreen = false }
+                            )
+                        }
+
+                        showNowPlaying && currentItem != null -> {
+                            val effectiveDurationMs = playback.durationMs.takeIf { it > 0L } ?: currentItem.durationMs
+                            NowPlayingOverlay(
+                                item = currentItem.copy(durationMs = effectiveDurationMs),
+                                artwork = currentArtworkBitmap,
+                                isPlaying = playback.isPlaying,
+                                isFavorite = playback.isFavorite,
+                                orderMode = playback.orderMode,
+                                queueLabel = playback.queueLabel,
+                                queueTracks = playback.queueTracks,
+                                playlists = playlists,
+                                sleepTimerEnabled = sleepTimerEnabled,
+                                sleepTimerMinutes = sleepTimerMinutes,
+                                selectedEqPreset = eqPreset,
+                                eqBands = activeEqBands,
+                                progress = playback.progress,
+                                playbackError = playback.playbackError,
+                                videoMode = playback.videoMode,
+                                onVideoModeChange = { mode ->
+                                    FluxPlaybackManager.setVideoMode(mode)
+                                },
+                                onAttachVideoSurface = { surface ->
+                                    FluxPlaybackManager.attachVideoSurface(surface)
+                                },
+                                onProgressChange = { newProgress ->
+                                    val targetMs = (newProgress.coerceIn(0f, 1f) * effectiveDurationMs).toLong()
+                                    FluxPlaybackManager.seekTo(targetMs)
+                                },
+                                onPlayPauseToggle = { FluxPlaybackManager.togglePlayPause() },
+                                onCycleOrderMode = { FluxPlaybackManager.cycleOrderMode() },
+                                onSelectQueueTrack = { chosen ->
+                                    startTrack(chosen, openPlayer = false)
+                                },
+                                onSleepTimerToggle = { sleepTimerEnabled = it },
+                                onSleepTimerMinutesChange = { sleepTimerMinutes = it.coerceIn(1, 90) },
+                                onSelectEqPreset = { chosen -> eqPreset = chosen },
+                                onEqBandChange = { index, level ->
+                                    val updated = activeEqBands.toMutableList()
+                                    if (index in updated.indices) {
+                                        updated[index] = level.coerceIn(-1f, 1f)
                                     }
-                                } else {
-                                    playlists.map { pl ->
-                                        if (pl.id == existingFav.id) {
+                                    customEqBands = updated
+                                    eqPreset = EqPreset.CUSTOM
+                                },
+                                onToggleFavorite = {
+                                    FluxPlaybackManager.toggleFavoriteCurrentTrack()
+                                },
+                                onAddTrackToPlaylist = { playlistId ->
+                                    val updated = playlists.map { pl ->
+                                        if (pl.id == playlistId) {
                                             pl.copy(trackIds = (pl.trackIds + currentItem.id).distinct())
                                         } else pl
                                     }
+                                    playlists = updated
+                                    playlistStore.savePlaylists(updated)
+                                },
+                                onCreatePlaylistFromPlayer = {
+                                    showCreatePlaylistSheet = true
+                                },
+                                onNext = { FluxPlaybackManager.stepQueue(+1) },
+                                onPrevious = { FluxPlaybackManager.stepQueue(-1) },
+                                onRewind10s = { FluxPlaybackManager.seekBy(-10_000L) },
+                                onForward10s = { FluxPlaybackManager.seekBy(+10_000L) },
+                                onEnterPipMode = onEnterPipMode,
+                                onEnterFullScreen = { isVideoFullScreen = true },
+                                onDismiss = {
+                                    isVideoFullScreen = false
+                                    FluxPlaybackManager.attachVideoSurface(null)
+                                    showNowPlaying = false
                                 }
-                                playlists = updated
-                                playlistStore.savePlaylists(updated)
-                            },
-                            onAddTrackToPlaylist = { playlistId ->
-                                val updated = playlists.map { pl ->
-                                    if (pl.id == playlistId) {
-                                        pl.copy(trackIds = (pl.trackIds + currentItem.id).distinct())
-                                    } else pl
-                                }
-                                playlists = updated
-                                playlistStore.savePlaylists(updated)
-                            },
-                            onCreatePlaylistFromPlayer = {
-                                showCreatePlaylistSheet = true
-                            },
-                            onNext = { stepQueue(+1) },
-                            onPrevious = { stepQueue(-1) },
-                            onDismiss = {
-                                playerController.attachVideoSurface(null)
-                                showNowPlaying = false
-                            }
-                        )
-                    }
+                            )
+                        }
 
                     showAudioEffects -> AudioEffectsOverlay(
                         selectedSoundEffect = selectedSoundEffect,
@@ -605,6 +627,9 @@ fun FluxAppShell() {
                         Box(modifier = Modifier.weight(1f)) {
                             when (currentTab) {
                                 MainTab.LIBRARY -> LibraryTabContent(
+                                    greetingText = welcomeGreetings.getOrElse(greetingIndex) {
+                                        stringResource(R.string.greeting_evening)
+                                    },
                                     items = visibleItems,
                                     filter = filter,
                                     hasPermission = hasMediaPermission,
@@ -655,11 +680,11 @@ fun FluxAppShell() {
                             FloatingAuraMiniPlayer(
                                 title = currentItem.title,
                                 subtitle = "${currentItem.artist} · ${currentItem.formatBadge}",
-                                isPlaying = isPlaying,
-                                progress = progress,
-                                artwork = currentArtwork?.bitmap,
-                                onPlayPauseClick = { togglePlayPause() },
-                                onNextClick = { stepQueue(+1) },
+                                isPlaying = playback.isPlaying,
+                                progress = playback.progress,
+                                artwork = currentArtworkBitmap,
+                                onPlayPauseClick = { FluxPlaybackManager.togglePlayPause() },
+                                onNextClick = { FluxPlaybackManager.stepQueue(+1) },
                                 onClick = { showNowPlaying = true },
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                             )
@@ -693,27 +718,29 @@ fun FluxAppShell() {
                 )
             }
 
-            // 3.0-second Choreographed Aura Splash Screen on launch
+            // 5.0-second Choreographed Aura Splash Screen on launch
             if (showSplash) {
                 AuraSplashScreen(
                     copyrightText = stringResource(R.string.about_copyright),
-                    durationMs = 3000L,
+                    durationMs = 5000L,
                     onSplashFinished = { showSplash = false },
                     footerBadge = {
                         Image(
                             painter = painterResource(R.drawable.ic_vutx_badge),
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 )
             }
+        }
         }
     }
 }
 
 @Composable
 private fun LibraryTabContent(
+    greetingText: String,
     items: List<MediaItem>,
     filter: LibraryFilter,
     hasPermission: Boolean,
@@ -758,15 +785,19 @@ private fun LibraryTabContent(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Centered displayGreeting (max 2 lines)
+                    // Centered bilingual welcome greeting (randomized on launch & every 4 hours)
                     Text(
-                        text = stringResource(R.string.greeting_evening),
-                        style = MaterialTheme.typography.displaySmall,
+                        text = greetingText,
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 19.sp,
+                            lineHeight = 26.sp,
+                            letterSpacing = (-0.3).sp
+                        ),
                         color = AuraFlowTokens.TextPrimary,
                         textAlign = TextAlign.Center,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp)
                     )
 
                     // 32dp below greeting: Centered All / Music / Video filter tabs
@@ -2547,6 +2578,8 @@ private fun NowPlayingOverlay(
     playlists: List<PlaylistItem>,
     sleepTimerEnabled: Boolean,
     sleepTimerMinutes: Int,
+    selectedEqPreset: EqPreset,
+    eqBands: List<Float>,
     progress: Float,
     playbackError: String?,
     videoMode: VideoDisplayMode,
@@ -2558,17 +2591,25 @@ private fun NowPlayingOverlay(
     onSelectQueueTrack: (MediaItem) -> Unit,
     onSleepTimerToggle: (Boolean) -> Unit,
     onSleepTimerMinutesChange: (Int) -> Unit,
+    onSelectEqPreset: (EqPreset) -> Unit,
+    onEqBandChange: (Int, Float) -> Unit,
     onToggleFavorite: () -> Unit,
     onAddTrackToPlaylist: (Long) -> Unit,
     onCreatePlaylistFromPlayer: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onRewind10s: () -> Unit,
+    onForward10s: () -> Unit,
+    onEnterPipMode: () -> Unit,
+    onEnterFullScreen: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAddToPlaylistSheet by remember { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
+    var showGraphicEqSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    val isVideoPlayerMode = item.supportsVideoToggle && videoMode == VideoDisplayMode.VIDEO
     val elapsedMs = (progress.coerceIn(0f, 1f) * item.durationMs).toLong()
 
     Column(
@@ -2657,6 +2698,19 @@ private fun NowPlayingOverlay(
                                 showSleepTimerSheet = true
                             }
                         )
+                        AuraMoreMenuItem(
+                            icon = FluxIcons.equalizer(FluxIconStyle.LINE),
+                            label = stringResource(R.string.graphic_eq_title),
+                            iconTint = if (selectedEqPreset != EqPreset.CUSTOM || eqBands.any { it != 0f }) {
+                                LocalAuraPalette.current.accent
+                            } else {
+                                AuraFlowTokens.TextPrimary
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                showGraphicEqSheet = true
+                            }
+                        )
                     }
                 }
             }
@@ -2709,39 +2763,8 @@ private fun NowPlayingOverlay(
                     .border(1.dp, AuraFlowTokens.GlassBorderStrong, RoundedCornerShape(AuraFlowTokens.RadiusCard)),
                 contentAlignment = Alignment.Center
             ) {
-                AndroidView(
-                    factory = { ctx ->
-                        TextureView(ctx).apply {
-                            var activeSurface: Surface? = null
-                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                                override fun onSurfaceTextureAvailable(
-                                    surfaceTexture: SurfaceTexture,
-                                    width: Int,
-                                    height: Int
-                                ) {
-                                    activeSurface?.release()
-                                    val surface = Surface(surfaceTexture)
-                                    activeSurface = surface
-                                    onAttachVideoSurface(surface)
-                                }
-
-                                override fun onSurfaceTextureSizeChanged(
-                                    surfaceTexture: SurfaceTexture,
-                                    width: Int,
-                                    height: Int
-                                ) = Unit
-
-                                override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
-                                    onAttachVideoSurface(null)
-                                    activeSurface?.release()
-                                    activeSurface = null
-                                    return true
-                                }
-
-                                override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
-                            }
-                        }
-                    },
+                VideoTextureSurface(
+                    onAttachVideoSurface = onAttachVideoSurface,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -2847,37 +2870,59 @@ private fun NowPlayingOverlay(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left of Skip Prev: Repeat All -> Repeat One -> Shuffle cycling button
-            val orderIcon = when (orderMode) {
-                PlaybackOrderMode.REPEAT_ALL -> FluxIcons.repeatAll(FluxIconStyle.LINE)
-                PlaybackOrderMode.REPEAT_ONE -> FluxIcons.repeatOne(FluxIconStyle.LINE)
-                PlaybackOrderMode.SHUFFLE -> FluxIcons.shuffle(FluxIconStyle.LINE)
-            }
-            val orderContentDesc = when (orderMode) {
-                PlaybackOrderMode.REPEAT_ALL -> stringResource(R.string.player_repeat_all)
-                PlaybackOrderMode.REPEAT_ONE -> stringResource(R.string.player_repeat_one)
-                PlaybackOrderMode.SHUFFLE -> stringResource(R.string.player_shuffle)
-            }
-            IconButton(onClick = onCycleOrderMode) {
-                Icon(
-                    imageVector = orderIcon,
-                    contentDescription = orderContentDesc,
-                    tint = if (orderMode == PlaybackOrderMode.REPEAT_ALL) {
-                        AuraFlowTokens.TextSecondary
-                    } else {
-                        LocalAuraPalette.current.accent
-                    },
-                    modifier = Modifier.size(22.dp)
-                )
+            if (isVideoPlayerMode) {
+                // Video Player controls: [PiP Mode] [Rewind 10s] [Play/Pause] [Forward 10s] [Full Screen]
+                IconButton(onClick = onEnterPipMode) {
+                    Icon(
+                        imageVector = FluxIcons.pipMode(FluxIconStyle.LINE),
+                        contentDescription = stringResource(R.string.player_pip_mode),
+                        tint = AuraFlowTokens.TextSecondary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                IconButton(onClick = onRewind10s) {
+                    Icon(
+                        imageVector = FluxIcons.rewind10(FluxIconStyle.LINE),
+                        contentDescription = stringResource(R.string.player_rewind_10s),
+                        tint = AuraFlowTokens.TextPrimary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            } else {
+                // Audio Player: Left of Skip Prev: Repeat All -> Repeat One -> Shuffle cycling button
+                val orderIcon = when (orderMode) {
+                    PlaybackOrderMode.REPEAT_ALL -> FluxIcons.repeatAll(FluxIconStyle.LINE)
+                    PlaybackOrderMode.REPEAT_ONE -> FluxIcons.repeatOne(FluxIconStyle.LINE)
+                    PlaybackOrderMode.SHUFFLE -> FluxIcons.shuffle(FluxIconStyle.LINE)
+                }
+                val orderContentDesc = when (orderMode) {
+                    PlaybackOrderMode.REPEAT_ALL -> stringResource(R.string.player_repeat_all)
+                    PlaybackOrderMode.REPEAT_ONE -> stringResource(R.string.player_repeat_one)
+                    PlaybackOrderMode.SHUFFLE -> stringResource(R.string.player_shuffle)
+                }
+                IconButton(onClick = onCycleOrderMode) {
+                    Icon(
+                        imageVector = orderIcon,
+                        contentDescription = orderContentDesc,
+                        tint = if (orderMode == PlaybackOrderMode.REPEAT_ALL) {
+                            AuraFlowTokens.TextSecondary
+                        } else {
+                            LocalAuraPalette.current.accent
+                        },
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                IconButton(onClick = onPrevious) {
+                    Icon(
+                        imageVector = FluxIcons.skipPrevious(FluxIconStyle.SOLID),
+                        contentDescription = "Previous",
+                        tint = AuraFlowTokens.TextPrimary
+                    )
+                }
             }
 
-            IconButton(onClick = onPrevious) {
-                Icon(
-                    imageVector = FluxIcons.skipPrevious(FluxIconStyle.SOLID),
-                    contentDescription = "Previous",
-                    tint = AuraFlowTokens.TextPrimary
-                )
-            }
             Box(
                 modifier = Modifier
                     .size(64.dp)
@@ -2893,22 +2938,43 @@ private fun NowPlayingOverlay(
                     modifier = Modifier.size(28.dp)
                 )
             }
-            IconButton(onClick = onNext) {
-                Icon(
-                    imageVector = FluxIcons.skipNext(FluxIconStyle.SOLID),
-                    contentDescription = "Next",
-                    tint = AuraFlowTokens.TextPrimary
-                )
-            }
 
-            // Right of Skip Next: Playing Queue (Folder / Playlist) bottom sheet trigger
-            IconButton(onClick = { showQueueSheet = true }) {
-                Icon(
-                    imageVector = FluxIcons.queueList(FluxIconStyle.LINE),
-                    contentDescription = stringResource(R.string.player_queue_title),
-                    tint = AuraFlowTokens.TextSecondary,
-                    modifier = Modifier.size(22.dp)
-                )
+            if (isVideoPlayerMode) {
+                IconButton(onClick = onForward10s) {
+                    Icon(
+                        imageVector = FluxIcons.forward10(FluxIconStyle.LINE),
+                        contentDescription = stringResource(R.string.player_forward_10s),
+                        tint = AuraFlowTokens.TextPrimary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                IconButton(onClick = onEnterFullScreen) {
+                    Icon(
+                        imageVector = FluxIcons.fullScreen(FluxIconStyle.LINE),
+                        contentDescription = stringResource(R.string.player_full_screen),
+                        tint = AuraFlowTokens.TextSecondary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            } else {
+                IconButton(onClick = onNext) {
+                    Icon(
+                        imageVector = FluxIcons.skipNext(FluxIconStyle.SOLID),
+                        contentDescription = "Next",
+                        tint = AuraFlowTokens.TextPrimary
+                    )
+                }
+
+                // Right of Skip Next: Playing Queue (Folder / Playlist) bottom sheet trigger
+                IconButton(onClick = { showQueueSheet = true }) {
+                    Icon(
+                        imageVector = FluxIcons.queueList(FluxIconStyle.LINE),
+                        contentDescription = stringResource(R.string.player_queue_title),
+                        tint = AuraFlowTokens.TextSecondary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
 
@@ -3303,6 +3369,327 @@ private fun NowPlayingOverlay(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showGraphicEqSheet) {
+        AuraBottomSheet(onDismissRequest = { showGraphicEqSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.graphic_eq_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = AuraFlowTokens.TextPrimary
+                )
+
+                AuraGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        // Block 1: Presets (3-column illustrated grid, synced with Settings)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = stringResource(R.string.eq_presets_label),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = AuraFlowTokens.TextPrimary
+                            )
+                            EqPresetGrid(
+                                selectedPreset = selectedEqPreset,
+                                onSelectPreset = onSelectEqPreset
+                            )
+                        }
+
+                        // Divider between Presets and Equalizer blocks
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(AuraFlowTokens.GlassBorder)
+                        )
+
+                        // Block 2: 10-Band Equalizer (100%, 50%, 0, -50%, -100%)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = stringResource(R.string.eq_equalizer_label),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = AuraFlowTokens.TextPrimary
+                            )
+                            TenBandGraphicEqualizer(
+                                bands = eqBands,
+                                onBandChange = onEqBandChange
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoTextureSurface(
+    onAttachVideoSurface: (Surface?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AndroidView(
+        factory = { ctx ->
+            TextureView(ctx).apply {
+                var activeSurface: Surface? = null
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(
+                        surfaceTexture: SurfaceTexture,
+                        width: Int,
+                        height: Int
+                    ) {
+                        activeSurface?.release()
+                        val surface = Surface(surfaceTexture)
+                        activeSurface = surface
+                        onAttachVideoSurface(surface)
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(
+                        surfaceTexture: SurfaceTexture,
+                        width: Int,
+                        height: Int
+                    ) = Unit
+
+                    override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                        onAttachVideoSurface(null)
+                        activeSurface?.release()
+                        activeSurface = null
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
+                }
+            }
+        },
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun FullScreenVideoOverlay(
+    item: MediaItem,
+    isPlaying: Boolean,
+    progress: Float,
+    onAttachVideoSurface: (Surface?) -> Unit,
+    onProgressChange: (Float) -> Unit,
+    onPlayPauseToggle: () -> Unit,
+    onRewind10s: () -> Unit,
+    onForward10s: () -> Unit,
+    onEnterPipMode: () -> Unit,
+    onExitFullScreen: () -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val elapsedMs = (progress.coerceIn(0f, 1f) * item.durationMs).toLong()
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+
+    BackHandler {
+        onExitFullScreen()
+    }
+
+    // Enter landscape immersive full-screen & restore cleanly on exit
+    DisposableEffect(context, view) {
+        val activity = context as? Activity
+        val window = activity?.window
+        val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            activity?.requestedOrientation = previousOrientation
+        }
+    }
+
+    // Auto-hide full-screen controls after 3.5 seconds while playing
+    LaunchedEffect(controlsVisible, isPlaying, interactionTick) {
+        if (controlsVisible && isPlaying) {
+            delay(3500L)
+            controlsVisible = false
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable {
+                controlsVisible = !controlsVisible
+                interactionTick += 1
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        VideoTextureSurface(
+            onAttachVideoSurface = onAttachVideoSurface,
+            modifier = Modifier
+                .fillMaxSize()
+                .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
+        )
+
+        AnimatedVisibility(
+            visible = controlsVisible,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.65f),
+                                Color.Black.copy(alpha = 0.18f),
+                                Color.Black.copy(alpha = 0.72f)
+                            )
+                        )
+                    )
+                    .padding(horizontal = 28.dp, vertical = 20.dp)
+            ) {
+                // Top Bar: Back (Exit Full Screen) + Title + PiP Mode
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    IconButton(onClick = onExitFullScreen) {
+                        Icon(
+                            imageVector = FluxIcons.arrowLeft(FluxIconStyle.LINE),
+                            contentDescription = stringResource(R.string.player_exit_full_screen),
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onEnterPipMode) {
+                        Icon(
+                            imageVector = FluxIcons.pipMode(FluxIconStyle.LINE),
+                            contentDescription = stringResource(R.string.player_pip_mode),
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // Center Transport: Rewind 10s · Play/Pause · Forward 10s
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(40.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            interactionTick += 1
+                            onRewind10s()
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = FluxIcons.rewind10(FluxIconStyle.LINE),
+                            contentDescription = stringResource(R.string.player_rewind_10s),
+                            tint = Color.White,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable {
+                                interactionTick += 1
+                                onPlayPauseToggle()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) FluxIcons.pause(FluxIconStyle.SOLID) else FluxIcons.play(FluxIconStyle.SOLID),
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = AuraFlowTokens.BackgroundOled,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            interactionTick += 1
+                            onForward10s()
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = FluxIcons.forward10(FluxIconStyle.LINE),
+                            contentDescription = stringResource(R.string.player_forward_10s),
+                            tint = Color.White,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+
+                // Bottom Bar: Time + Scrubber + Exit Full Screen
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = formatTrackTime(elapsedMs),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            RoundedWaveformScrubber(
+                                progress = progress,
+                                onProgressChange = {
+                                    interactionTick += 1
+                                    onProgressChange(it)
+                                }
+                            )
+                        }
+                        Text(
+                            text = formatTrackTime(item.durationMs),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                        IconButton(onClick = onExitFullScreen) {
+                            Icon(
+                                imageVector = FluxIcons.exitFullScreen(FluxIconStyle.LINE),
+                                contentDescription = stringResource(R.string.player_exit_full_screen),
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
                 }

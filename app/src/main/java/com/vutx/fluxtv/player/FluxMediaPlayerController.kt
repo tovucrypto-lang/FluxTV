@@ -29,13 +29,21 @@ class FluxMediaPlayerController(
     private var currentUri: String? = null
     private var isPrepared: Boolean = false
     private var pendingAutoPlay: Boolean = false
+    private var pendingSeekMs: Long = 0L
     private var currentSurface: Surface? = null
     private var currentVolume: Float = 1f
     private var currentEqBands: List<Float> = List(10) { 0f }
     private var currentBassLevel: Float = 0f
 
-    fun loadAndPlay(item: MediaItem, autoPlay: Boolean = true) {
+    fun loadAndPlay(
+        item: MediaItem,
+        autoPlay: Boolean = true,
+        initialPositionMs: Long = 0L
+    ) {
         if (currentUri == item.contentUri && mediaPlayer != null && isPrepared) {
+            if (initialPositionMs > 0L) {
+                seekTo(initialPositionMs)
+            }
             if (autoPlay && mediaPlayer?.isPlaying == false) {
                 runCatching { mediaPlayer?.start() }
             }
@@ -46,6 +54,7 @@ class FluxMediaPlayerController(
         currentUri = item.contentUri
         isPrepared = false
         pendingAutoPlay = autoPlay
+        pendingSeekMs = initialPositionMs.coerceAtLeast(0L)
 
         val mp = MediaPlayer()
         mediaPlayer = mp
@@ -72,6 +81,11 @@ class FluxMediaPlayerController(
                 runCatching { player.setVolume(currentVolume, currentVolume) }
                 attachAudioEffects(player.audioSessionId)
                 val dur = runCatching { player.duration.toLong().coerceAtLeast(0L) }.getOrDefault(0L)
+                if (pendingSeekMs > 0L && dur > 0L) {
+                    val safeSeek = pendingSeekMs.coerceIn(0L, (dur - 500L).coerceAtLeast(0L))
+                    runCatching { player.seekTo(safeSeek.toInt()) }
+                }
+                pendingSeekMs = 0L
                 onPrepared(dur)
                 if (pendingAutoPlay) {
                     runCatching { player.start() }
@@ -120,13 +134,18 @@ class FluxMediaPlayerController(
         }
     }
 
+    fun isLoadedFor(contentUri: String): Boolean =
+        currentUri == contentUri && mediaPlayer != null && isPrepared
+
     fun seekTo(positionMs: Long) {
-        val mp = mediaPlayer ?: return
-        if (isPrepared) {
+        val mp = mediaPlayer
+        if (mp != null && isPrepared) {
             runCatching {
                 val maxDur = mp.duration.coerceAtLeast(0)
                 mp.seekTo(positionMs.toInt().coerceIn(0, maxDur))
             }
+        } else {
+            pendingSeekMs = positionMs.coerceAtLeast(0L)
         }
     }
 

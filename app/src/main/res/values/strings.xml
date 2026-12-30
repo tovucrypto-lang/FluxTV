@@ -2,6 +2,18 @@
 <resources>
     <string name="app_name">FluxTV</string>
     <string name="greeting_evening">Good evening, unwind.</string>
+    <string-array name="welcome_greetings">
+        <item>Let bright pop beats turn your small moments into pure joy today.</item>
+        <item>Soft lo-fi rhythms for a calm mind, gentle focus, and an easy day.</item>
+        <item>May smooth jazz remind you to slow down and savor life\'s little grooves.</item>
+        <item>Fuel your fearless spirit. Let every bold rock chord carry you forward.</item>
+        <item>Timeless classical notes to bring grace, clarity, and peace to your soul.</item>
+        <item>Warm acoustic strings to wrap your heart in comfort wherever you go.</item>
+        <item>Stay wonderfully unique. Let indie melodies wander freely with your dreams.</item>
+        <item>Ride the electric pulse, shine bright, and dance through every challenge.</item>
+        <item>Deep R&amp;B grooves to soothe your spirit and keep your heart feeling warm.</item>
+        <item>Keep your head high. Move with the hip-hop rhythm and own your story.</item>
+    </string-array>
     <string name="tab_library">Library</string>
     <string name="tab_folders">Folders</string>
     <string name="tab_playlists">Playlists</string>
@@ -46,6 +58,11 @@
     <string name="player_shuffle">Shuffle</string>
     <string name="player_queue_title">Playing queue</string>
     <string name="player_now_playing_label">Now playing</string>
+    <string name="player_rewind_10s">Rewind 10s</string>
+    <string name="player_forward_10s">Forward 10s</string>
+    <string name="player_pip_mode">PiP Mode</string>
+    <string name="player_full_screen">Full Screen</string>
+    <string name="player_exit_full_screen">Exit Full Screen</string>
     <string name="playlist_swipe_hint">Swipe left on a track to remove it</string>
     <string name="aura_ambient_title">Aura emblent intensily</string>
     <string name="aura_ambient_desc">Adjust adaptive glow behind artwork</string>
@@ -77,4 +94,8 @@
     <string name="media_permission_open_settings">Open App Settings</string>
     <string name="media_empty_device">No audio or video files found on this device.</string>
     <string name="media_rescan">Rescan</string>
+    <string name="widget_compact_label">FluxTV · Compact (4×1)</string>
+    <string name="widget_compact_desc">Compact offline media mini-player with Play/Pause and Next controls</string>
+    <string name="widget_expanded_label">FluxTV · Player (4×2)</string>
+    <string name="widget_expanded_desc">Expanded offline media player with artwork, favorite, progress and transport controls</string>
 </resources>

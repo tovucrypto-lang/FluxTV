@@ -2,6 +2,18 @@
 <resources>
     <string name="app_name">FluxTV</string>
     <string name="greeting_evening">Chào buổi tối, thư giãn nhé.</string>
+    <string-array name="welcome_greetings">
+        <item>Để giai điệu Pop tươi sáng biến từng khoảnh khắc nhỏ hôm nay thành niềm vui trọn vẹn.</item>
+        <item>Nhịp Lo-fi êm dịu cho tâm trí tĩnh lặng, sự tập trung nhẹ nhàng và một ngày thong thả.</item>
+        <item>Mong tiếng Jazz mượt mà nhắc bạn sống chậm lại và tận hưởng những nhịp điệu nhỏ của đời.</item>
+        <item>Tiếp lửa cho tinh thần không ngại thử thách, để từng hợp âm Rock mạnh mẽ đưa bạn tiến tới.</item>
+        <item>Những nốt nhạc cổ điển vượt thời gian mang đến sự thanh tao, sáng rõ và an yên cho tâm hồn.</item>
+        <item>Tiếng đàn Acoustic ấm áp ôm ấp trái tim bạn thật êm dịu dù bạn đang ở bất cứ đâu.</item>
+        <item>Cứ giữ trọn nét riêng tuyệt đẹp của mình, để giai điệu Indie tự do bay bổng cùng ước mơ bạn.</item>
+        <item>Hòa theo nhịp điệu sôi động, tỏa sáng rực rỡ và nhảy múa vượt qua mọi thử thách.</item>
+        <item>Giai điệu R&amp;B trầm ấm vỗ về tinh thần và giữ cho trái tim bạn luôn ấm áp.</item>
+        <item>Luôn ngẩng cao đầu, chuyển động theo nhịp Hip-hop và làm chủ câu chuyện của chính mình.</item>
+    </string-array>
     <string name="tab_library">Thư viện</string>
     <string name="tab_folders">Thư mục</string>
     <string name="tab_playlists">Danh sách phát</string>
@@ -46,6 +58,11 @@
     <string name="player_shuffle">Phát ngẫu nhiên</string>
     <string name="player_queue_title">Danh sách đang phát</string>
     <string name="player_now_playing_label">Đang phát</string>
+    <string name="player_rewind_10s">Tua lùi 10 giây</string>
+    <string name="player_forward_10s">Tua nhanh 10 giây</string>
+    <string name="player_pip_mode">Chế độ PiP</string>
+    <string name="player_full_screen">Toàn màn hình</string>
+    <string name="player_exit_full_screen">Thoát toàn màn hình</string>
     <string name="playlist_swipe_hint">Vuốt sang trái trên bài hát để xóa khỏi danh sách</string>
     <string name="aura_ambient_title">Aura emblent intensily</string>
     <string name="aura_ambient_desc">Điều chỉnh độ dịu quầng sáng thích ứng theo ảnh bìa</string>
@@ -77,4 +94,8 @@
     <string name="media_permission_open_settings">Mở Cài đặt ứng dụng</string>
     <string name="media_empty_device">Không tìm thấy tệp âm thanh hoặc video nào trên thiết bị.</string>
     <string name="media_rescan">Quét lại</string>
+    <string name="widget_compact_label">FluxTV · Gọn nhẹ (4×1)</string>
+    <string name="widget_compact_desc">Thanh phát nhạc ngoại tuyến gọn nhẹ với nút Phát/Tạm dừng và Chuyển bài</string>
+    <string name="widget_expanded_label">FluxTV · Trình phát (4×2)</string>
+    <string name="widget_expanded_desc">Trình phát ngoại tuyến mở rộng kèm ảnh bìa, yêu thích, thanh tiến trình và điều khiển phát</string>
 </resources>

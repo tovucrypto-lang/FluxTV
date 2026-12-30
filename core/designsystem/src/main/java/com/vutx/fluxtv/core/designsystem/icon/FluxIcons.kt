@@ -522,6 +522,119 @@ object FluxIcons {
         }
     }
 
+    fun rewind10(style: FluxIconStyle = FluxIconStyle.LINE): ImageVector = when (style) {
+        FluxIconStyle.LINE, FluxIconStyle.SOLID -> ImageVector.Builder(
+            name = "FluxRewind10",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            // Counter-clockwise arc with top arrow pointing left
+            path(
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.8f, 9.6f)
+                arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 11.4f, 5f)
+                moveTo(13.8f, 2.5f); lineTo(10.8f, 5f); lineTo(13.8f, 7.5f)
+            }
+            // Crisp "10" label centered inside the ring
+            path(
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.6f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.7f, 11.4f); lineTo(9.8f, 10.6f); verticalLineTo(15.8f)
+                roundRect(12.2f, 10.6f, 3.2f, 5.2f, 1.5f)
+            }
+        }.build()
+    }
+
+    fun forward10(style: FluxIconStyle = FluxIconStyle.LINE): ImageVector = when (style) {
+        FluxIconStyle.LINE, FluxIconStyle.SOLID -> ImageVector.Builder(
+            name = "FluxForward10",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            // Clockwise arc with top arrow pointing right
+            path(
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19.2f, 9.6f)
+                arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 12.6f, 5f)
+                moveTo(10.2f, 2.5f); lineTo(13.2f, 5f); lineTo(10.2f, 7.5f)
+            }
+            // Crisp "10" label centered inside the ring
+            path(
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.6f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.7f, 11.4f); lineTo(9.8f, 10.6f); verticalLineTo(15.8f)
+                roundRect(12.2f, 10.6f, 3.2f, 5.2f, 1.5f)
+            }
+        }.build()
+    }
+
+    fun pipMode(style: FluxIconStyle = FluxIconStyle.LINE): ImageVector = when (style) {
+        FluxIconStyle.LINE -> ImageVector.Builder(
+            name = "FluxPipModeLine",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                roundRect(2.5f, 4.5f, 19f, 15f, 2.5f)
+            }
+            path(fill = SolidColor(Color.White)) {
+                roundRect(11.5f, 11.5f, 7.5f, 5.5f, 1.2f)
+            }
+        }.build()
+        FluxIconStyle.SOLID -> solidIcon("FluxPipModeSolid", PathFillType.EvenOdd) {
+            roundRect(2f, 4f, 20f, 16f, 2.8f)
+            roundRect(11f, 11f, 8f, 6f, 1.2f)
+        }
+    }
+
+    fun fullScreen(style: FluxIconStyle = FluxIconStyle.LINE): ImageVector = when (style) {
+        FluxIconStyle.LINE, FluxIconStyle.SOLID -> lineIcon("FluxFullScreenLine") {
+            moveTo(4f, 9f); verticalLineTo(4f); horizontalLineTo(9f)
+            moveTo(15f, 4f); horizontalLineTo(20f); verticalLineTo(9f)
+            moveTo(20f, 15f); verticalLineTo(20f); horizontalLineTo(15f)
+            moveTo(9f, 20f); horizontalLineTo(4f); verticalLineTo(15f)
+        }
+    }
+
+    fun exitFullScreen(style: FluxIconStyle = FluxIconStyle.LINE): ImageVector = when (style) {
+        FluxIconStyle.LINE, FluxIconStyle.SOLID -> lineIcon("FluxExitFullScreenLine") {
+            moveTo(9f, 4f); verticalLineTo(9f); horizontalLineTo(4f)
+            moveTo(15f, 4f); verticalLineTo(9f); horizontalLineTo(20f)
+            moveTo(15f, 20f); verticalLineTo(15f); horizontalLineTo(20f)
+            moveTo(9f, 20f); verticalLineTo(15f); horizontalLineTo(4f)
+        }
+    }
+
     private fun lineIcon(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = name,

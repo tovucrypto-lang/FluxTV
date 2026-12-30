@@ -39,5 +39,37 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Background Media Playback Foreground Service (Status Bar & Lock Screen Controls) -->
+        <service
+            android:name=".player.FluxPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Home Screen Widget 4x1 Compact -->
+        <receiver
+            android:name=".widget.FluxCompactWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_compact_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_flux_compact_info" />
+        </receiver>
+
+        <!-- Home Screen Widget 4x2 Expanded -->
+        <receiver
+            android:name=".widget.FluxExpandedWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_expanded_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_flux_expanded_info" />
+        </receiver>
     </application>
 </manifest>

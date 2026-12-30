@@ -1,1 +1,4 @@
 -keep class com.vutx.fluxtv.core.model.** { *; }
+-keep class com.vutx.fluxtv.data.Persisted** { *; }
+-keep class com.vutx.fluxtv.player.FluxPlaybackService { *; }
+-keep class com.vutx.fluxtv.widget.** { *; }
